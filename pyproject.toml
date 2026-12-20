@@ -29,9 +29,7 @@ voice = [
 ]
 
 [project.scripts]
-wechat-cli = "im_chatlog.wechat.cli:main"
-qqnt-cli = "im_chatlog.qqnt.cli:main"
-opencode-cli = "im_chatlog.opencode.cli:main"
+chatlog = "im_chatlog.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

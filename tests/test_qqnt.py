@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import json
 import sys
 
 import pytest
@@ -161,13 +162,71 @@ def test_config_key_is_bound_to_salt(qq_live):
 
 
 def test_cli_doctor_smoke(qq_live, monkeypatch, capsys):
-    from im_chatlog.qqnt.cli import main
+    from im_chatlog.cli import main
 
-    monkeypatch.setattr(sys, "argv", ["qqnt-cli", "doctor"])
+    monkeypatch.setattr(sys, "argv", ["chatlog", "qqnt", "doctor"])
     main()
     output = capsys.readouterr().out
     assert "QQ NT 在线库体检" in output
     assert "nt_msg.db" in output
+
+
+def test_cli_doctor_json(qq_live, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    monkeypatch.setattr(sys, "argv", ["chatlog", "qqnt", "doctor", "--json"])
+    main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["uin"] == MY_UIN
+    assert data["db_dir"] == str(qq_live)
+    assert data["peers_count"] == 1
+    assert data["latest_time"]
+    assert data["elapsed_seconds"] >= 0
+    assert data["switched"] is None
+    assert [item["name"] for item in data["databases"]] == [MESSAGE_DB, PROFILE_DB]
+    assert all(item["status"] == "ok" for item in data["databases"])
+    assert data["databases"][0]["page_count"] > 0
+    assert isinstance(data["warnings"], list)
+
+
+def test_cli_export_json(qq_live, tmp_path, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    out_file = tmp_path / "qq_export.jsonl"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "chatlog", "qqnt", "export", "-c", str(PEER_UIN), "--format", "jsonl",
+            "-o", str(out_file), "--json",
+        ],
+    )
+    main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["contact"]["uin"] == PEER_UIN
+    assert data["contact"]["display_name"] == "PeerRemark"
+    assert data["format"] == "jsonl"
+    assert data["count"] == 5
+    assert data["output_file"] == str(out_file.resolve())
+    assert out_file.is_file()
+
+
+def test_cli_analyze_json_suppresses_progress_output(qq_live, tmp_path, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    out_file = tmp_path / "qq_metrics.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "chatlog", "qqnt", "analyze", "-c", str(PEER_UIN),
+            "-o", str(out_file), "--json",
+        ],
+    )
+    main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["volume_metrics"]["total_messages"] == 4
+    assert out_file.is_file()
 
 
 def test_analyze_relationship_aggregates_every_message(qq_live):

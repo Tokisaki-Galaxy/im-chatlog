@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import hashlib
-import os
+import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -50,7 +50,7 @@ def _download_and_decrypt_one(item: dict, media_dir: Path) -> tuple[str, str | N
 
         return url, f"sns_media/{filename}"
     except Exception as e:
-        print(f"[下载失败] {url[:60]}...: {e}")
+        print(f"[下载失败] {url[:60]}...: {e}", file=sys.stderr)
         return url, None
 
 
@@ -58,6 +58,7 @@ def download_and_decrypt_sns_media(
     items: list[dict],
     media_dir: Path,
     max_workers: int = 8,
+    quiet: bool = False,
 ) -> dict[str, str]:
     """批量并发下载朋友圈中的图片/视频并自动完成 ISAAC-64 解密。
 
@@ -111,7 +112,8 @@ def download_and_decrypt_sns_media(
         if t["url"] and t["url"] not in unique_tasks:
             unique_tasks[t["url"]] = t
 
-    print(f"待处理朋友圈媒体资源: {len(unique_tasks)} 个 (图片/视频/封面)")
+    if not quiet:
+        print(f"待处理朋友圈媒体资源: {len(unique_tasks)} 个 (图片/视频/封面)")
     url_to_local: dict[str, str] = {}
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
@@ -124,5 +126,6 @@ def download_and_decrypt_sns_media(
             if rel_path:
                 url_to_local[raw_url] = rel_path
 
-    print(f"媒体解密下载完成: 成功 {len(url_to_local)}/{len(unique_tasks)} 个")
+    if not quiet:
+        print(f"媒体解密下载完成: 成功 {len(url_to_local)}/{len(unique_tasks)} 个")
     return url_to_local

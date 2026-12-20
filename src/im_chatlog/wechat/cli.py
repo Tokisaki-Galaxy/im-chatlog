@@ -8,7 +8,7 @@
     export  : 导出聊天记录到本地文件 (支持 XLSX 或 LLM 紧凑 CSV)
     recent  : 快速查看与指定联系人的最近 N 条对话
     search  : 在聊天记录中检索关键词 (支持正则与上下文窗口)
-    sns     : 导出微信朋友圈为高保真离线 HTML 网页 (支持媒体解密)
+    sns     : 导出微信朋友圈为高保真离线 HTML 网页或机器可读 JSON (支持媒体解密)
 """
 
 from __future__ import annotations
@@ -38,9 +38,25 @@ except ImportError:
     from im_chatlog.db import DatabaseError, WrongKeyError
 
 
+def _print_json(value) -> None:
+    print(json.dumps(value, ensure_ascii=False, indent=2))
+
+
+def _safe_export_summary(summary: dict | None) -> dict | None:
+    if not summary:
+        return None
+    return {
+        "rows": summary.get("rows"),
+        "sessions": summary.get("sessions"),
+        "raw_chars": summary.get("raw_chars"),
+        "out_chars": summary.get("out_chars"),
+        "range": list(summary["range"]) if summary.get("range") else None,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="wechat_tools",
+        prog="chatlog wechat",
         description="微信数据库分析与导出工具集 (WeChat Toolkit)",
     )
     subparsers = parser.add_subparsers(dest="subcommand", required=True, help="可用操作模块")
@@ -49,6 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_p = subparsers.add_parser("doctor", help="体检在线库、密钥与 WAL 状态 (不解密副本)")
     doctor_p.add_argument("-d", "--db-dir", default=None, help="微信在线 db_storage 目录")
     doctor_p.add_argument("--set-key", default=None, help="写入 32 字节十六进制密钥并持久化到配置")
+    doctor_p.add_argument("--json", action="store_true", help="以结构化 JSON 输出体检结果")
 
     # 2. 聊天记录导出子命令 (export)
     export_p = subparsers.add_parser("export", help="导出聊天记录到本地文件 (支持 xlsx 或 LLM 紧凑 CSV)")
@@ -64,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     export_p.add_argument("-o", "--output-dir", default=None, help="导出文件存放目录 (默认数据库父目录)")
     export_p.add_argument("--name", default=None, help="强制覆盖目标联系人在报表中的展示名")
     export_p.add_argument("--from-file", default=None, help="直接从已有 chat.xlsx 文件执行紧凑化转换")
+    export_p.add_argument("--json", action="store_true", help="以结构化 JSON 输出导出结果")
 
     # 兼容别名 chat (保持向前兼容)
     chat_p = subparsers.add_parser("chat", help="[别名] 等同于 export 命令")
@@ -75,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     chat_p.add_argument("-d", "--db-dir", default=None, help="微信在线 db_storage 目录")
     chat_p.add_argument("-o", "--output-dir", default=None, help="导出文件存放目录")
     chat_p.add_argument("--name", default=None, help="强制覆盖目标联系人的展示名")
+    chat_p.add_argument("--json", action="store_true", help="以结构化 JSON 输出导出结果")
 
     # 2. 快速查看最近消息 (recent)
     recent_p = subparsers.add_parser("recent", help="快速查看与指定联系人的最近 N 条对话")
@@ -115,7 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     rank_p.add_argument("-d", "--db-dir", default=None, help="微信在线 db_storage 目录")
 
     # 6. 朋友圈导出子命令 (sns)
-    sns_p = subparsers.add_parser("sns", help="导出微信朋友圈为高保真离线 HTML 网页 (支持 ISAAC-64 媒体解密)")
+    sns_p = subparsers.add_parser("sns", help="导出微信朋友圈为离线 HTML 网页或机器可读 JSON (支持媒体解密)")
     sns_p.add_argument("-c", "-t", "--contact", "--target", dest="contact", default=None, help="目标联系人 (微信ID/备注名/昵称)")
     sns_p.add_argument("--all", action="store_true", help="导出全量好友朋友圈动态")
     sns_p.add_argument("-s", "--since", "--start", dest="since", default=None, help="起始时间 (例如 2026-08-01, 0801)")
@@ -125,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     sns_p.add_argument("--out-name", default=None, help="指定生成的 HTML 文件名")
     sns_p.add_argument("--target-name", default=None, help="强制覆盖目标联系人的展示名")
     sns_p.add_argument("--download-media", action="store_true", help="并发下载图片/视频并自动解密")
+    sns_p.add_argument("--json", action="store_true", help="以机器可读 JSON 输出朋友圈动态，不生成 HTML")
 
     # 7. 本地图片消息导出 (media)
     media_p = subparsers.add_parser("media", help="导出联系人的本地图片消息并解密 .dat (微信 4.x AES 加密)")
@@ -182,7 +202,8 @@ def handle_doctor(args: argparse.Namespace) -> None:
     if provided:
         config.store_key(provided)
         config.store_db_dir(store.db_dir)
-        print("[完成] 密钥已校验并写入配置文件")
+        if not args.json:
+            print("[完成] 密钥已校验并写入配置文件")
 
     try:
         fingerprint = hashlib.sha256(config.key_bytes()).hexdigest()[:16]
@@ -194,17 +215,11 @@ def handle_doctor(args: argparse.Namespace) -> None:
     candidates += [p.relative_to(store.db_dir).as_posix() for p in store.message_shards()]
     targets = [rel for rel in candidates if (store.db_dir / rel).is_file()]
 
-    print("=" * 78)
-    print("微信在线库体检")
-    print("=" * 78)
-    print(f"数据目录: {store.db_dir}")
-    print(f"密钥指纹: {fingerprint}")
-    print("-" * 78)
-    print(f"{'库':<32}{'大小':>10}{'页数':>10}{'WAL页':>8}{'提交':>6}{'陈旧帧':>8}")
-
     total_pages = 0
     total_wal = 0
     boundary = []
+    warnings = []
+    databases = []
     for relative in targets:
         status = store.database(relative).status()
         total_pages += status.page_count
@@ -216,12 +231,19 @@ def handle_doctor(args: argparse.Namespace) -> None:
             note_parts.append("跨过锁字节页")
         if status.wal_ignored:
             note_parts.append("WAL 版本不符已忽略，实际页数未知")
-        note = "".join(f"  {part}" for part in note_parts)
-        print(
-            f"{relative:<32}{status.size_bytes / 1048576:>9.1f}M"
-            f"{status.page_count:>10}{status.wal_pages:>8}{status.wal_commits:>6}"
-            f"{status.wal_stale:>8}{note}"
-        )
+        for note_part in note_parts:
+            warnings.append(f"{relative}: {note_part}")
+        databases.append({
+            "name": relative,
+            "size_bytes": status.size_bytes,
+            "page_count": status.page_count,
+            "wal_pages": status.wal_pages,
+            "wal_commits": status.wal_commits,
+            "wal_stale": status.wal_stale,
+            "blocked": status.blocked,
+            "wal_ignored": status.wal_ignored,
+            "warnings": note_parts,
+        })
 
     contact_rel = "contact/contact.db"
     if (store.db_dir / contact_rel).is_file():
@@ -230,13 +252,44 @@ def handle_doctor(args: argparse.Namespace) -> None:
     else:
         contacts = 0
 
+    lock_page = store.database(boundary[0]).layout.lock_page if boundary else None
+
+    if args.json:
+        _print_json({
+            "db_dir": str(store.db_dir),
+            "key_fingerprint": fingerprint,
+            "key_saved": bool(provided),
+            "databases": databases,
+            "database_count": len(targets),
+            "total_pages": total_pages,
+            "total_wal_pages": total_wal,
+            "contacts": contacts,
+            "lock_page": lock_page,
+            "warnings": warnings,
+        })
+        return
+
+    print("=" * 78)
+    print("微信在线库体检")
+    print("=" * 78)
+    print(f"数据目录: {store.db_dir}")
+    print(f"密钥指纹: {fingerprint}")
+    print("-" * 78)
+    print(f"{'库':<32}{'大小':>10}{'页数':>10}{'WAL页':>8}{'提交':>6}{'陈旧帧':>8}")
+    for record in databases:
+        note = "".join(f"  {part}" for part in record["warnings"])
+        print(
+            f"{record['name']:<32}{record['size_bytes'] / 1048576:>9.1f}M"
+            f"{record['page_count']:>10}{record['wal_pages']:>8}{record['wal_commits']:>6}"
+            f"{record['wal_stale']:>8}{note}"
+        )
+
     print("-" * 78)
     print(
         f"库数量 {len(targets)}，总页数（含 WAL 生效页）{total_pages}，"
         f"WAL 生效页 {total_wal}，联系人 {contacts}"
     )
     if boundary:
-        lock_page = store.database(boundary[0]).layout.lock_page
         print(
             f"[注意] {', '.join(boundary)} 含 SQLite 锁字节页（第 {lock_page} 页），"
             "SQLite 不读写该页，引用到它的查询会报损坏，其余数据照常可读。"
@@ -257,7 +310,15 @@ def handle_export(args: argparse.Namespace) -> None:
             print(f"[错误] 文件不存在: {xlsx_p}", file=sys.stderr)
             sys.exit(1)
         out_csv = xlsx_p.with_name(xlsx_p.stem + "_preprocessed.csv")
-        out_csv, summary_p, _ = process_xlsx_to_compact_csv(xlsx_p, out_csv, session_minutes=args.session_gap)
+        out_csv, summary_p, summary = process_xlsx_to_compact_csv(xlsx_p, out_csv, session_minutes=args.session_gap)
+        if args.json:
+            _print_json({
+                "source": str(xlsx_p),
+                "format": "compact",
+                "output_files": [str(out_csv), str(summary_p)],
+                "summary": _safe_export_summary(summary),
+            })
+            return
         print(f"[预处理完成] 紧凑 CSV 已生成: {out_csv}")
         print(f"[预处理完成] 会话摘要已生成: {summary_p}")
         return
@@ -267,7 +328,7 @@ def handle_export(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     service = ChatExportService(db_dir=args.db_dir)
-    service.export(
+    result = service.export(
         contact=args.contact,
         since=args.since,
         until=args.until,
@@ -275,7 +336,22 @@ def handle_export(args: argparse.Namespace) -> None:
         contact_name_override=args.name,
         export_format=args.format,
         session_minutes=args.session_gap,
+        quiet=args.json,
     )
+    if args.json:
+        profile = result.target_profile
+        _print_json({
+            "contact": {
+                "username": profile.username,
+                "remark": profile.remark,
+                "nick_name": profile.nick_name,
+                "display_name": profile.display_name,
+            },
+            "count": result.total_count,
+            "format": args.format,
+            "output_files": [str(path) for path in result.output_files],
+            "summary": _safe_export_summary(result.summary),
+        })
 
 
 def handle_recent(args: argparse.Namespace) -> None:
@@ -386,7 +462,8 @@ def handle_analyze(args: argparse.Namespace) -> None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         with open(out_path, "w", encoding="utf-8") as handle:
             json.dump(res, handle, ensure_ascii=False, indent=2)
-        print(f"[完成] 指标报表已保存至: {out_path}")
+        if not args.json:
+            print(f"[完成] 指标报表已保存至: {out_path}")
 
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
@@ -469,6 +546,19 @@ def handle_rank(args: argparse.Namespace) -> None:
 
 def handle_sns(args: argparse.Namespace) -> None:
     service = SnsExportService(db_dir=args.db_dir)
+    if args.json:
+        collection = service.collect(
+            target=args.contact,
+            export_all=args.all,
+            start_date=args.since,
+            end_date=args.until,
+            output_dir=args.output_dir,
+            target_name_override=args.target_name,
+            download_media=args.download_media,
+            quiet=True,
+        )
+        _print_json(service.build_machine_payload(collection))
+        return
     service.export(
         target=args.contact,
         export_all=args.all,
@@ -554,9 +644,14 @@ def handle_voice(args: argparse.Namespace) -> None:
     print("=" * 66)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    if sys.stdout.encoding != "utf-8":
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except AttributeError:
+            pass
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     handlers = {
         "doctor": handle_doctor,
@@ -576,7 +671,7 @@ def main() -> None:
         return
     try:
         handler(args)
-    except (DatabaseError, OSError) as exc:
+    except (DatabaseError, OSError, ValueError) as exc:
         print(f"[错误] {exc}", file=sys.stderr)
         sys.exit(1)
 

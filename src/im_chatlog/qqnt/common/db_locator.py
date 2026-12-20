@@ -71,7 +71,7 @@ class QQNTLocator:
         if not accounts:
             raise FileNotFoundError(
                 "未在常见路径中探测到 QQ NT 的 nt_db 目录。请在 config.json 的 "
-                "qqnt.db_dir 中指定，或使用 qqnt-cli doctor --set-account <QQ号>。"
+                "qqnt.db_dir 中指定，或使用 chatlog qqnt doctor --set-account <QQ号>。"
             )
         wanted = self.config_mgr.get_uin()
         target = None

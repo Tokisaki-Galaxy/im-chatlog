@@ -60,7 +60,7 @@ def handle_search(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="opencode-cli", description="OpenCode V2 本地会话只读检索"
+        prog="chatlog opencode", description="OpenCode V2 本地会话只读检索"
     )
     parser.add_argument("--db", help="opencode.db 路径，默认读取 OPENCODE_DB 或用户数据目录")
     subparsers = parser.add_subparsers(dest="subcommand", required=True)
@@ -89,14 +89,14 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     if sys.stdout.encoding != "utf-8":
         try:
             sys.stdout.reconfigure(encoding="utf-8")
         except AttributeError:
             pass
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if getattr(args, "limit", 1) < 1 or getattr(args, "context", 0) < 0:
         parser.error("limit 必须大于 0，context 不能小于 0")
     try:

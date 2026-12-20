@@ -10,29 +10,34 @@
 
 ```bash
 # 1. 体检：校验密钥、打印各库页数与 WAL 状态
-wechat-cli doctor
+chatlog wechat doctor
 
 # 2. 首次配置密钥（写入 config.json，之后无需重复）
-wechat-cli doctor --set-key <64 位十六进制>
+chatlog wechat doctor --set-key <64 位十六进制>
 
 # 3. 查看与某个联系人的最近 20 条消息
-wechat-cli recent -c "王韵怡" -n 20
+chatlog wechat recent -c "王韵怡" -n 20
 
 # 4. 检索聊天关键词，并显示命中消息的前后 3 条上下文
-wechat-cli search -c "刘雅轩" -q "不婚主义" -C 3
+chatlog wechat search -c "刘雅轩" -q "不婚主义" -C 3
 
 # 5. 统计全库私聊联系人消息总量排行榜（前 15 名）
-wechat-cli rank -n 15
+chatlog wechat rank -n 15
 
 # 6. 关系动力学指标
-wechat-cli analyze -c "王亦然"
+chatlog wechat analyze -c "王亦然"
 
 # 7. 导出结构化聊天记录（xlsx / compact，可同时输出）
-wechat-cli export -c "杜晨晓" --format compact
+chatlog wechat export -c "杜晨晓" --format compact
 
 # 8. 导出朋友圈为离线网页，自动解密图片与视频
-wechat-cli sns -c "王韵怡" --download-media
+chatlog wechat sns -c "王韵怡" --download-media
+
+# 9. 输出机器可读朋友圈 JSON，不生成 HTML
+chatlog wechat sns -c "王韵怡" --json
 ```
+
+所有子命令均支持 `--json`。JSON 模式标准输出只包含结构化结果，进度和警告走标准错误。
 
 ---
 

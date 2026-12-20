@@ -61,8 +61,13 @@ def ensure_ready(verbose: bool = False) -> tuple[QQChatService, QQContactResolve
     return service, resolver
 
 
+def _print_json(value) -> None:
+    print(json.dumps(value, ensure_ascii=False, indent=2))
+
+
 def handle_doctor(args: argparse.Namespace) -> None:
     manager = QQConfigManager()
+    switched = None
     if args.set_account is not None:
         try:
             uin, db_dir = QQNTLocator(manager).set_account(
@@ -71,9 +76,79 @@ def handle_doctor(args: argparse.Namespace) -> None:
         except FileNotFoundError as exc:
             print(f"[错误] {exc}", file=sys.stderr)
             sys.exit(1)
-        print(f"[完成] 已切换账号 {uin}: {db_dir}")
+        switched = {"uin": uin, "db_dir": str(db_dir)}
+        if not args.json:
+            print(f"[完成] 已切换账号 {uin}: {db_dir}")
 
     store = QQStore.from_config(config_manager=manager)
+    warnings = []
+    databases = []
+    for name in (MESSAGE_DB, PROFILE_DB):
+        if not store.path(name).is_file():
+            databases.append({"name": name, "exists": False, "status": "missing"})
+            continue
+        try:
+            database = store.database(name)
+            status = database.status()
+        except (DatabaseError, OSError, RuntimeError) as exc:
+            databases.append({
+                "name": name,
+                "exists": True,
+                "status": "error",
+                "error": str(exc),
+            })
+            continue
+        note_parts = []
+        if status.blocked:
+            note_parts.append("含锁字节页，引用它的查询会失败")
+        if status.wal_ignored:
+            note_parts.append("WAL 版本不符已忽略，实际页数未知")
+        for note_part in note_parts:
+            warnings.append(f"{name}: {note_part}")
+        databases.append({
+            "name": name,
+            "exists": True,
+            "status": "ok",
+            "size_bytes": status.size_bytes,
+            "page_count": status.page_count,
+            "wal_pages": status.wal_pages,
+            "wal_commits": status.wal_commits,
+            "wal_stale": status.wal_stale,
+            "blocked": status.blocked,
+            "wal_ignored": status.wal_ignored,
+            "warnings": note_parts,
+        })
+
+    started = time.time()
+    peers_count = None
+    latest_time = None
+    peer_error = None
+    if not store.path(MESSAGE_DB).is_file():
+        warnings.append("nt_msg.db 缺失，跳过私聊联系人统计")
+    else:
+        service = QQChatService(store, QQContactResolver(store), my_uin=store.uin)
+        try:
+            peers = service.get_c2c_peers()
+            peers_count = len(peers)
+            latest_time = peers[0]["last_time_str"] if peers else None
+        except (DatabaseError, apsw.Error, RuntimeError) as exc:
+            peer_error = str(exc)
+            warnings.append(f"私聊联系人统计失败: {exc}")
+    elapsed = time.time() - started
+
+    if args.json:
+        _print_json({
+            "uin": store.uin,
+            "db_dir": str(store.db_dir),
+            "databases": databases,
+            "peers_count": peers_count,
+            "latest_time": latest_time,
+            "elapsed_seconds": round(elapsed, 2),
+            "warnings": warnings,
+            "switched": switched,
+        })
+        return
+
     print("=" * 72)
     print("QQ NT 在线库体检")
     print("=" * 72)
@@ -81,44 +156,29 @@ def handle_doctor(args: argparse.Namespace) -> None:
     print(f"数据目录: {store.db_dir}")
     print("-" * 72)
     print(f"{'库':<20}{'大小':>10}{'页数':>10}{'WAL页':>8}{'提交':>6}{'陈旧帧':>8}  状态")
-
-    for name in (MESSAGE_DB, PROFILE_DB):
-        if not store.path(name).is_file():
-            print(f"{name:<20}{'缺失':>10}  跳过")
-            continue
-        try:
-            database = store.database(name)
-            status = database.status()
-        except (DatabaseError, OSError, RuntimeError) as exc:
-            print(f"{name:<20}{'无法打开':>10}  {exc}")
-            continue
-        note_parts = []
-        if status.blocked:
-            note_parts.append("含锁字节页，引用它的查询会失败")
-        if status.wal_ignored:
-            note_parts.append("WAL 版本不符已忽略，实际页数未知")
-        note = "  ".join(note_parts)
-        print(
-            f"{name:<20}{status.size_bytes / 1048576:>9.1f}M"
-            f"{status.page_count:>10}{status.wal_pages:>8}{status.wal_commits:>6}"
-            f"{status.wal_stale:>8}  {note}"
-        )
+    for record in databases:
+        if record["status"] == "missing":
+            print(f"{record['name']:<20}{'缺失':>10}  跳过")
+        elif record["status"] == "error":
+            print(f"{record['name']:<20}{'无法打开':>10}  {record['error']}")
+        else:
+            note = "  ".join(record["warnings"])
+            print(
+                f"{record['name']:<20}{record['size_bytes'] / 1048576:>9.1f}M"
+                f"{record['page_count']:>10}{record['wal_pages']:>8}{record['wal_commits']:>6}"
+                f"{record['wal_stale']:>8}  {note}"
+            )
     print("-" * 72)
-
-    started = time.time()
     if not store.path(MESSAGE_DB).is_file():
         print("私聊联系人: nt_msg.db 缺失，跳过")
+    elif peer_error is not None:
+        print(f"私聊联系人: 统计失败 {peer_error}")
     else:
-        service = QQChatService(store, QQContactResolver(store), my_uin=store.uin)
-        try:
-            peers = service.get_c2c_peers()
-            print(
-                f"私聊联系人: {len(peers)} 位，最近互动: "
-                f"{peers[0]['last_time_str'] if peers else '(无)'}"
-            )
-            print(f"统计耗时  : {time.time() - started:.2f}s (仅解密实际命中的页)")
-        except (DatabaseError, apsw.Error, RuntimeError) as exc:
-            print(f"私聊联系人: 统计失败 {exc}")
+        print(
+            f"私聊联系人: {peers_count} 位，最近互动: "
+            f"{latest_time if latest_time else '(无)'}"
+        )
+        print(f"统计耗时  : {elapsed:.2f}s (仅解密实际命中的页)")
     print("=" * 72)
 
 
@@ -281,7 +341,8 @@ def handle_analyze(args: argparse.Namespace) -> None:
         out_p.parent.mkdir(parents=True, exist_ok=True)
         with open(out_p, "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, indent=2)
-        print(f"[完成] 分析结果已保存至: {out_p}")
+        if not args.json:
+            print(f"[完成] 分析结果已保存至: {out_p}")
 
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
@@ -361,12 +422,21 @@ def handle_export(args: argparse.Namespace) -> None:
     else:
         p = QQChatExporter.export_jsonl(messages, out_path)
 
+    if args.json:
+        _print_json({
+            "contact": {"uin": target_uin, "display_name": display_name},
+            "format": out_format,
+            "count": len(messages),
+            "output_file": str(p),
+        })
+        return
+
     print(f"[完成] 已导出 {len(messages)} 条聊天记录至: {p}")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="qqnt_tools",
+        prog="chatlog qqnt",
         description="QQ NT 本地聊天数据库提取与关系分析工具集 (QQ NT Toolkit)",
     )
     subparsers = parser.add_subparsers(dest="subcommand", required=True, help="可用操作模块")
@@ -377,6 +447,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--set-account", nargs="?", const="", default=None,
         help="显式切换账号并写入配置，可指定 QQ 号，缺省取第一个发现的账号",
     )
+    doctor_p.add_argument("--json", action="store_true", help="以结构化 JSON 输出体检结果")
 
     # 2. contacts
     contacts_p = subparsers.add_parser("contacts", help="查看所有存在私聊记录的联系人")
@@ -412,11 +483,12 @@ def build_parser() -> argparse.ArgumentParser:
     export_p.add_argument("-c", "--contact", required=True, help="目标联系人 (QQ号/备注/昵称)")
     export_p.add_argument("--format", choices=["compact", "csv", "jsonl"], default="compact", help="导出格式")
     export_p.add_argument("-o", "--output", default=None, help="输出文件路径")
+    export_p.add_argument("--json", action="store_true", help="以结构化 JSON 输出导出结果")
 
     return parser
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     # 强制控制台输出使用 UTF-8
     if sys.stdout.encoding != "utf-8":
         try:
@@ -425,7 +497,7 @@ def main() -> None:
             pass
 
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     handlers = {
         "doctor": handle_doctor,
@@ -443,7 +515,7 @@ def main() -> None:
         return
     try:
         handler(args)
-    except (DatabaseError, OSError) as exc:
+    except (DatabaseError, OSError, ValueError) as exc:
         print(f"[错误] {exc}", file=sys.stderr)
         sys.exit(1)
 

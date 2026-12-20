@@ -381,6 +381,7 @@ class ChatExportService:
         contact_name_override: str | None = None,
         export_format: str = "xlsx",  # "xlsx", "compact", "both"
         session_minutes: int = 30,
+        quiet: bool = False,
     ) -> ChatExportResult:
         """完整导出流水线:
         支持导出标准 Excel (xlsx) 或 专门面向 LLM 的紧凑 CSV (compact)
@@ -394,13 +395,14 @@ class ChatExportService:
         disp_override = (contact_name_override or "").strip()
         disp_name = disp_override if disp_override else target_info.display_name
 
-        print("=" * 50)
-        print(f"定位到聊天联系人: {disp_name}")
-        print(f"  微信ID: {target_info.username}")
-        print(f"  备注名: {target_info.remark or '(无)'}")
-        print(f"  昵称:   {target_info.nick_name or '(无)'}")
-        print(f"  提取消息记录共: {len(all_records)} 条")
-        print("=" * 50)
+        if not quiet:
+            print("=" * 50)
+            print(f"定位到聊天联系人: {disp_name}")
+            print(f"  微信ID: {target_info.username}")
+            print(f"  备注名: {target_info.remark or '(无)'}")
+            print(f"  昵称:   {target_info.nick_name or '(无)'}")
+            print(f"  提取消息记录共: {len(all_records)} 条")
+            print("=" * 50)
 
         target_dir = Path(output_dir).resolve() if output_dir else Path.cwd() / "exports"
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -420,7 +422,8 @@ class ChatExportService:
         if export_format in ("xlsx", "both"):
             out_xlsx = target_dir / f"{base_filename}.xlsx"
             write_chat_excel(all_records, out_xlsx)
-            print(f"[导出完成] Excel 文件已保存至: {out_xlsx}")
+            if not quiet:
+                print(f"[导出完成] Excel 文件已保存至: {out_xlsx}")
             output_files.append(out_xlsx)
 
         # 2. 导出 LLM 紧凑 CSV
@@ -431,8 +434,9 @@ class ChatExportService:
                 out_csv_path=out_csv,
                 session_minutes=session_minutes,
             )
-            print(f"[导出完成] LLM 紧凑 CSV 已保存至: {out_csv}")
-            print(f"[导出完成] 会话切分摘要已保存至: {summary_path}")
+            if not quiet:
+                print(f"[导出完成] LLM 紧凑 CSV 已保存至: {out_csv}")
+                print(f"[导出完成] 会话切分摘要已保存至: {summary_path}")
             output_files.append(out_csv)
             output_files.append(summary_path)
 

@@ -9,6 +9,7 @@ import pytest
 @pytest.mark.parametrize(
     "module",
     [
+        "im_chatlog.cli",
         "im_chatlog.config",
         "im_chatlog.db",
         "im_chatlog.db.cipher",

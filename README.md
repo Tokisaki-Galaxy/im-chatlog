@@ -57,41 +57,47 @@ pip install -e .
 也可以用环境变量覆盖：`IM_CHATLOG_CONFIG`、`WECHAT_DB_DIR`、
 `WECHAT_DB_KEY`。QQ 的密钥在首次运行时会自动从进程中提取并写回配置。
 
-### 1. 微信 CLI (`wechat-cli`)
+### 1. 微信 CLI (`chatlog wechat`)
 
 ```bash
-wechat-cli doctor                     # 体检在线库、密钥与 WAL
-wechat-cli recent -c "张三" -n 20
-wechat-cli search -c "张三" -q "合同" -C 3
-wechat-cli rank -n 15
-wechat-cli analyze -c "张三" -o analysis.json
-wechat-cli export -c "张三" --format both
-wechat-cli sns -c "张三" --download-media
-wechat-cli media -c "张三" -o out/images    # 图片 .dat 解密
-wechat-cli voice -c "张三" -o out/voices    # 语音 SILK 转 wav
+chatlog wechat doctor                     # 体检在线库、密钥与 WAL
+chatlog wechat recent -c "张三" -n 20
+chatlog wechat search -c "张三" -q "合同" -C 3
+chatlog wechat rank -n 15
+chatlog wechat analyze -c "张三" -o analysis.json
+chatlog wechat export -c "张三" --format both
+chatlog wechat sns -c "张三" --download-media
+chatlog wechat media -c "张三" -o out/images    # 图片 .dat 解密
+chatlog wechat voice -c "张三" -o out/voices    # 语音 SILK 转 wav
 ```
 
 `voice` 默认输出 wav，需要先 `pip install pilk`（Skype SILK 编解码绑定）。
 不想装依赖时用 `--format silk`，只把微信格式还原成标准 SILK 封装，交给别的工具转码即可。
 
-### 2. QQ NT CLI (`qqnt-cli`)
+所有 CLI 子命令都支持 `--json`，JSON 模式下标准输出只包含结构化结果，进度与警告走标准错误。
+
+`chatlog wechat sns` 默认生成离线 HTML。加 `--json` 时输出机器可读动态列表，不生成 HTML，字段包含作者、正文、媒体、点赞与评论；配合 `--download-media` 会补充媒体本地路径。
+
+### 2. QQ NT CLI (`chatlog qqnt`)
 
 ```bash
-qqnt-cli doctor                       # 体检在线库、密钥与 WAL
-qqnt-cli contacts
-qqnt-cli recent -c "李四" -n 20
-qqnt-cli analyze -c "1503896033" -o metrics.json
-qqnt-cli export -c "李四" --format compact
+chatlog qqnt doctor                       # 体检在线库、密钥与 WAL
+chatlog qqnt contacts
+chatlog qqnt recent -c "李四" -n 20
+chatlog qqnt analyze -c "1503896033" -o metrics.json
+chatlog qqnt export -c "李四" --format compact
 ```
 
-### 3. OpenCode V2 CLI (`opencode-cli`)
+所有 `chatlog qqnt` 子命令均支持 `--json`，JSON 模式标准输出只包含结构化结果。
+
+### 3. OpenCode V2 CLI (`chatlog opencode`)
 
 ```bash
-opencode-cli sessions -n 20
-opencode-cli sessions -q "项目名" --json
-opencode-cli recent -s "ses_唯一前缀" -n 30
-opencode-cli search -q "关键词" -C 2 -n 20
-opencode-cli search -q "关键词" --role user --json
+chatlog opencode sessions -n 20
+chatlog opencode sessions -q "项目名" --json
+chatlog opencode recent -s "ses_唯一前缀" -n 30
+chatlog opencode search -q "关键词" -C 2 -n 20
+chatlog opencode search -q "关键词" --role user --json
 ```
 
 默认读取 `~/.local/share/opencode/opencode.db`，可用 `OPENCODE_DB` 或全局参数

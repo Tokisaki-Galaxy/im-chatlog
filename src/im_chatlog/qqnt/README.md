@@ -10,25 +10,28 @@
 
 ```bash
 # 1. 体检：打印账号、库大小、页数、WAL 状态与私聊规模
-qqnt-cli doctor
+chatlog qqnt doctor
 
 # 2. 查看所有存在私聊记录的联系人
-qqnt-cli contacts
+chatlog qqnt contacts
 
 # 3. 查看与某个联系人的最近 20 条私聊消息
-qqnt-cli recent -c "张秀峰" -n 20
+chatlog qqnt recent -c "张秀峰" -n 20
 
 # 4. 检索聊天关键词，并显示命中消息的前后 2 条上下文
-qqnt-cli search -c "张秀峰" -q "作业" -C 2
+chatlog qqnt search -c "张秀峰" -q "作业" -C 2
 
 # 5. 统计全库私聊联系人消息总量排行榜（前 15 名）
-qqnt-cli rank -n 15
+chatlog qqnt rank -n 15
 
 # 6. 关系动力学指标（条数比、字数比、回复延迟、追发频率等）
-qqnt-cli analyze -c "1503896033" -o "analysis_reports/data/agent1_metrics.json"
+chatlog qqnt analyze -c "1503896033" -o "analysis_reports/data/agent1_metrics.json"
 
 # 7. 导出结构化聊天记录（compact / csv / jsonl）
-qqnt-cli export -c "张秀峰" --format compact -o "exports/zhangxiufeng.txt"
+chatlog qqnt export -c "张秀峰" --format compact -o "exports/zhangxiufeng.txt"
+
+# 8. 所有子命令均支持 --json
+chatlog qqnt doctor --json
 ```
 
 ---

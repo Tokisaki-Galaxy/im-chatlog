@@ -187,13 +187,13 @@ def test_rejects_legacy_schema(tmp_path):
 
 
 def test_cli_reports_corrupt_database(tmp_path, capsys):
-    from im_chatlog.opencode.cli import main
+    from im_chatlog.cli import main
 
     path = tmp_path / "bad.db"
     path.write_bytes(b"not sqlite")
     import sys
     old_argv = sys.argv
-    sys.argv = ["opencode-cli", "--db", str(path), "sessions"]
+    sys.argv = ["chatlog", "opencode", "--db", str(path), "sessions"]
     try:
         with pytest.raises(SystemExit) as exc:
             main()

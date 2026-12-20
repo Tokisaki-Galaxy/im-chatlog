@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +13,7 @@ from im_chatlog.db.layout import WECHAT_LAYOUT
 from im_chatlog.wechat.chat.service import ChatExportService
 from im_chatlog.wechat.common.config import WeChatConfig
 from im_chatlog.wechat.common.db_locator import locate_wechat_db_dir
+from im_chatlog.wechat.common.time_utils import format_timestamp
 from im_chatlog.wechat.db import WeChatStore
 
 from helpers import build_sqlite, encrypt_database
@@ -128,11 +131,248 @@ def test_invalid_key_length_rejected(config_file):
 
 
 def test_cli_doctor_smoke(wechat_live, monkeypatch, capsys):
-    from im_chatlog.wechat.cli import main
+    from im_chatlog.cli import main
 
-    monkeypatch.setattr(sys, "argv", ["wechat-cli", "doctor"])
+    monkeypatch.setattr(sys, "argv", ["chatlog", "wechat", "doctor"])
     main()
     output = capsys.readouterr().out
     assert "微信在线库体检" in output
     assert "contact/contact.db" in output
     assert "不会写出任何副本文件" in output
+
+
+def _make_sns_xml(
+    username: str,
+    timestamp: int,
+    title: str,
+    *,
+    like_user: str = "",
+    like_nick: str = "",
+    comment_user: str = "",
+    comment_nick: str = "",
+    comment_content: str = "",
+    comment_ts: int = 0,
+    media_url: str = "",
+) -> str:
+    media_xml = ""
+    if media_url:
+        media_xml = (
+            "<mediaList><media>"
+            "<id>m1</id><type>2</type><title></title><description></description>"
+            f"<url key=\"secret-url-key\">{media_url}</url>"
+            "<thumb key=\"secret-thumb-key\"></thumb>"
+            "<size width=\"100\" height=\"200\" totalSize=\"1234\"/>"
+            "</media></mediaList>"
+        )
+    action_xml = ""
+    if like_user or comment_user:
+        like_xml = (
+            f"<like><username>{like_user}</username><nickname>{like_nick}</nickname></like>"
+            if like_user else ""
+        )
+        comment_xml = (
+            "<comment>"
+            f"<username>{comment_user}</username><nickname>{comment_nick}</nickname>"
+            f"<content>{comment_content}</content>"
+            "<replyUsername></replyUsername><replyNickname></replyNickname>"
+            f"<createTime>{comment_ts}</createTime>"
+            "</comment>"
+            if comment_user else ""
+        )
+        action_xml = f"<actionGroup>{like_xml}{comment_xml}</actionGroup>"
+    return (
+        "<TimelineObject>"
+        f"<username>{username}</username><createTime>{timestamp}</createTime>"
+        "<contentObject><title>"
+        f"{title}"
+        "</title><description></description><contentStyle>1</contentStyle>"
+        f"{media_xml}</contentObject>"
+        f"{action_xml}</TimelineObject>"
+    )
+
+
+def _add_sns_db(db_dir, wechat_key, rows):
+    sns_dir = db_dir / "sns"
+    sns_dir.mkdir(parents=True)
+    statements = ["CREATE TABLE SnsTimeLine(tid INTEGER PRIMARY KEY, user_name TEXT, content TEXT)"]
+    for tid, username, xml in rows:
+        escaped = xml.replace("'", "''")
+        statements.append(
+            f"INSERT INTO SnsTimeLine VALUES ({tid}, '{username}', '{escaped}')"
+        )
+    plain = build_sqlite(db_dir.parent / "sns_plain.db", statements)
+    encrypt_database(plain, sns_dir / "sns.db", WECHAT_LAYOUT, wechat_key)
+
+
+def test_cli_doctor_json(wechat_live, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    monkeypatch.setattr(sys, "argv", ["chatlog", "wechat", "doctor", "--json"])
+    main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["db_dir"] == str(wechat_live[0])
+    assert data["database_count"] == len(data["databases"])
+    assert data["contacts"] == 2
+    assert data["databases"][0]["name"] == "contact/contact.db"
+    assert data["databases"][0]["page_count"] > 0
+    assert data["key_saved"] is False
+    assert isinstance(data["warnings"], list)
+
+
+def test_cli_export_json(wechat_live, tmp_path, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    out_dir = tmp_path / "export_out"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "chatlog", "wechat", "export", "-c", "Alice", "-o", str(out_dir),
+            "--format", "compact", "--json",
+        ],
+    )
+    main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["contact"]["username"] == ALICE
+    assert data["contact"]["display_name"] == "Alice"
+    assert data["count"] == 6
+    assert data["format"] == "compact"
+    assert len(data["output_files"]) == 2
+    for file_path in data["output_files"]:
+        assert Path(file_path).is_file()
+    assert data["summary"]["rows"] == 6
+    assert data["summary"]["range"] is not None
+
+
+def test_cli_analyze_json_suppresses_progress_output(wechat_live, tmp_path, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    out_file = tmp_path / "metrics.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["chatlog", "wechat", "analyze", "-c", "Alice", "-o", str(out_file), "--json"],
+    )
+    main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["summary"]["total_messages"] == 6
+    assert out_file.is_file()
+
+
+def test_cli_sns_json_machine_readable(wechat_live, wechat_key, tmp_path, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    db_dir, _table = wechat_live
+    new_ts = BASE_TIME + 600
+    old_ts = BASE_TIME - 10 * 86400
+    xml_new = _make_sns_xml(
+        ALICE,
+        new_ts,
+        "今天天气不错",
+        like_user="wxid_bob",
+        like_nick="Bob",
+        comment_user="wxid_bob",
+        comment_nick="Bob",
+        comment_content="确实",
+        comment_ts=new_ts + 60,
+        media_url="https://example.com/a.jpg",
+    )
+    xml_old = _make_sns_xml(ALICE, old_ts, "旧动态")
+    _add_sns_db(db_dir, wechat_key, [(1, ALICE, xml_old), (2, ALICE, xml_new)])
+    since_date = format_timestamp(new_ts)[1][:10]
+    out_dir = tmp_path / "json_sns_out"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "chatlog", "wechat", "sns", "-c", "Alice", "--since", since_date,
+            "--json", "-o", str(out_dir),
+        ],
+    )
+    main()
+    stdout = capsys.readouterr().out
+    data = json.loads(stdout)
+    assert data["count"] == 1
+    assert data["media_count"] == 0
+    assert data["target"]["username"] == ALICE
+    assert data["target"]["display_name"] == "Alice"
+    item = data["items"][0]
+    assert item["tid"] == 2
+    assert item["username"] == ALICE
+    assert item["display_name"] == "Alice"
+    assert item["text"] == "今天天气不错"
+    assert item["datetime"]
+    assert item["likes"] == [{"username": "wxid_bob", "display_name": "Bob"}]
+    assert len(item["comments"]) == 1
+    comment = item["comments"][0]
+    assert comment["username"] == "wxid_bob"
+    assert comment["display_name"] == "Bob"
+    assert comment["content"] == "确实"
+    assert comment["time"]
+    media = item["media"][0]
+    assert media["type"] == "image"
+    assert media["type_code"] == 2
+    assert media["url"] == "https://example.com/a.jpg"
+    assert media["local_path"] is None
+    assert media["width"] == 100
+    assert "url_key" not in media
+    assert "enc_key" not in media
+    assert not out_dir.exists()
+    assert "secret-url-key" not in stdout
+
+
+def test_cli_sns_json_media_download_paths(wechat_live, wechat_key, tmp_path, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    db_dir, _table = wechat_live
+    ts = BASE_TIME + 600
+    xml = _make_sns_xml(ALICE, ts, "带图动态", media_url="https://example.com/a.jpg")
+    _add_sns_db(db_dir, wechat_key, [(1, ALICE, xml)])
+    calls = []
+
+    def fake_download(items, media_dir, max_workers=8, quiet=False):
+        calls.append((media_dir, quiet))
+        return {"https://example.com/a.jpg": "sns_media/img_a.jpg"}
+
+    monkeypatch.setattr(
+        "im_chatlog.wechat.sns.service.download_and_decrypt_sns_media",
+        fake_download,
+    )
+    out_dir = tmp_path / "media_out"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "chatlog", "wechat", "sns", "-c", "Alice", "--json",
+            "--download-media", "-o", str(out_dir),
+        ],
+    )
+    main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["media_count"] == 1
+    assert data["items"][0]["media"][0]["local_path"] == "sns_media/img_a.jpg"
+    assert calls and calls[0][1] is True
+    assert calls[0][0] == out_dir / "sns_media"
+
+
+def test_cli_sns_html_default_output(wechat_live, wechat_key, tmp_path, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    db_dir, _table = wechat_live
+    xml = _make_sns_xml(ALICE, BASE_TIME + 600, "今天天气不错")
+    _add_sns_db(db_dir, wechat_key, [(1, ALICE, xml)])
+    out_dir = tmp_path / "html_out"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "chatlog", "wechat", "sns", "-c", "Alice", "-o", str(out_dir),
+            "--out-name", "friend.html",
+        ],
+    )
+    main()
+    stdout = capsys.readouterr().out
+    html_path = out_dir / "friend.html"
+    assert html_path.is_file()
+    assert "今天天气不错" in html_path.read_text(encoding="utf-8")
+    assert "HTML 网页已保存至" in stdout
