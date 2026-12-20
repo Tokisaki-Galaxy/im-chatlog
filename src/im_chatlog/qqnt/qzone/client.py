@@ -30,6 +30,7 @@ USER_AGENT = (
 LIST_URL = "https://user.qzone.qq.com/proxy/domain/taotao.qq.com/cgi-bin/emotion_cgi_msglist_v6"
 FEEDS_URL = "https://user.qzone.qq.com/proxy/domain/ic2.qzone.qq.com/cgi-bin/feeds/feeds3_html_more"
 DETAIL_URL = "https://h5.qzone.qq.com/proxy/domain/taotao.qq.com/cgi-bin/emotion_cgi_msgdetail_v6"
+TRAFFIC_URL = "https://user.qzone.qq.com/proxy/domain/r.qzone.qq.com/cgi-bin/user/qz_opcnt2"
 HOME_URL = "https://user.qzone.qq.com/"
 
 AUTH_ERROR_CODES = {-3, -100, -3000, -10001, -10006, 1401}
@@ -264,6 +265,82 @@ class QzoneClient:
         if data.get("tid") and str(data.get("tid")) != str(tid):
             return None
         return data
+
+    def get_traffic(self, target_uin: str, tid: str) -> dict[str, Any]:
+        """通过 qz_opcnt2 获取点赞列表、点赞数、浏览数与统计计数。"""
+        params = {
+            "_stp": int(time.time() * 1000),
+            "unikey": f"http://user.qzone.qq.com/{target_uin}/mood/{tid}",
+            "face": 0,
+            "fupdate": 1,
+            "g_tk": self.session.gtk,
+        }
+        response = self._request(
+            "GET",
+            TRAFFIC_URL,
+            params=params,
+            referer=f"https://user.qzone.qq.com/{target_uin}",
+        )
+        data = self._parse_payload(response)
+        if not isinstance(data, dict):
+            raise QzoneParseError("QQ 空间统计接口返回格式异常")
+        raise_for_business_code(data.get("code"), str(data.get("message") or ""))
+        rows = data.get("data") or []
+        if not isinstance(rows, list) or not rows:
+            return {
+                "like_count": 0,
+                "likes": [],
+                "liked": False,
+                "stats": {"like": 0, "comment": 0, "forward": 0, "read": 0},
+            }
+        current = rows[0].get("current") if isinstance(rows[0], dict) else {}
+        if not isinstance(current, dict):
+            current = {}
+        newdata = current.get("newdata") if isinstance(current.get("newdata"), dict) else {}
+        cntdata = current.get("cntdata") if isinstance(current.get("cntdata"), dict) else {}
+        likedata = current.get("likedata") if isinstance(current.get("likedata"), dict) else {}
+
+        def as_int(value: Any) -> int:
+            try:
+                return int(float(value))
+            except (TypeError, ValueError):
+                return 0
+
+        likes = []
+        for row in likedata.get("list") or []:
+            if isinstance(row, (list, tuple)) and len(row) >= 2:
+                likes.append({
+                    "uin": str(row[0]),
+                    "nickname": str(row[1] or ""),
+                    "display_name": "",
+                })
+            elif isinstance(row, dict):
+                uin = row.get("uin") or row.get("user_uin") or ""
+                nickname = row.get("name") or row.get("nickname") or ""
+                if uin or nickname:
+                    likes.append({
+                        "uin": str(uin),
+                        "nickname": str(nickname),
+                        "display_name": "",
+                    })
+        like_count = as_int(newdata.get("LIKE"))
+        if like_count == 0:
+            like_count = as_int(cntdata.get("like"))
+        if like_count == 0:
+            like_count = as_int(likedata.get("cnt"))
+        if like_count == 0:
+            like_count = len(likes)
+        return {
+            "like_count": like_count,
+            "likes": likes,
+            "liked": bool(as_int(likedata.get("ilike"))),
+            "stats": {
+                "like": like_count,
+                "comment": as_int(newdata.get("CS")),
+                "forward": as_int(newdata.get("ZS")),
+                "read": as_int(newdata.get("PRD")),
+            },
+        }
 
     def probe(self) -> dict[str, Any]:
         """轻量探测当前 Cookie 是否仍可用。"""

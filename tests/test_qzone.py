@@ -10,7 +10,13 @@ import httpx
 import pytest
 
 from im_chatlog.qqnt.qzone import auth
-from im_chatlog.qqnt.qzone.client import DETAIL_URL, FEEDS_URL, LIST_URL, QzoneClient
+from im_chatlog.qqnt.qzone.client import (
+    DETAIL_URL,
+    FEEDS_URL,
+    LIST_URL,
+    TRAFFIC_URL,
+    QzoneClient,
+)
 from im_chatlog.qqnt.qzone.parser import (
     extract_feed_meta,
     merge_detail,
@@ -128,6 +134,15 @@ def test_parse_emotion_dict_and_comments():
     assert item["stats"]["forward"] == 2
     parsed = parse_messages_response({"msglist": [msg]}, "123")
     assert parsed[0]["nickname"] == "Alice"
+
+
+def test_parse_emotion_dict_ignores_conlist_as_comments():
+    item = parse_emotion_dict({
+        "tid": "t1", "uin": 123, "commentlist": None, "cmtnum": 0,
+        "conlist": [{"con": "body part", "type": 2}],
+    })
+    assert item["comments"] == []
+    assert item["comment_count"] == 0
 
 
 def test_parse_feeds_html_and_cursor():
@@ -314,6 +329,52 @@ def test_service_placeholder_detail_recovery():
     assert any(media["url"] == "https://a.qpic.cn/recovered.jpg" for media in item["media"])
 
 
+def test_service_with_likes_enrichment():
+    messages = {
+        "code": 0,
+        "msglist": [{
+            "tid": "t1", "uin": 123, "nickname": "Alice", "created_time": 1795671721,
+            "content": "hi", "cmtnum": 2,
+            "commentlist": [
+                {"tid": 1, "uin": 456, "name": "Bob", "content": "nice", "create_time": 1795671800},
+                {"tid": 2, "uin": 789, "name": "Carol", "content": "ok", "create_time": 1795671900},
+            ],
+        }],
+    }
+    traffic = {
+        "code": 0,
+        "data": [{
+            "current": {
+                "cntdata": {"like": 2},
+                "likedata": {"cnt": 2, "ilike": 1, "list": [[456, "Bob", 0], [789, "Carol", 0]]},
+                "newdata": {"LIKE": 2, "CS": 2, "PRD": 88, "ZS": 1},
+            },
+        }],
+    }
+
+    def handler(request):
+        if request.url.path.endswith("emotion_cgi_msglist_v6"):
+            return httpx.Response(200, text=jsonp("_preloadCallback", messages))
+        assert request.url.path.endswith("qz_opcnt2")
+        params = parse_qs(urlparse(str(request.url)).query)
+        assert params["unikey"] == ["http://user.qzone.qq.com/123/mood/t1"]
+        return httpx.Response(200, text=jsonp("_Callback", traffic))
+
+    service, http_client = make_service(handler)
+    try:
+        payload = service.collect(target_uin="123", with_likes=True, quiet=True)
+    finally:
+        http_client.close()
+    item = payload["items"][0]
+    assert item["like_count"] == 2
+    assert item["liked"] is True
+    assert item["like_complete"] is True
+    assert [like["display_name"] for like in item["likes"]] == ["Bob", "Carol"]
+    assert item["stats"]["read"] == 88
+    assert item["comment_count"] == 2
+    assert len(item["comments"]) == 2
+
+
 def test_renderer_escapes_content():
     payload = {
         "target": {"uin": "123", "display_name": "Alice"},
@@ -360,6 +421,6 @@ def test_qzone_cli_login_status_query_parser_roundtrip(tmp_path, monkeypatch, ca
     assert args_status.json is True
 
 
-@pytest.mark.parametrize("path", [LIST_URL, FEEDS_URL, DETAIL_URL])
+@pytest.mark.parametrize("path", [LIST_URL, FEEDS_URL, DETAIL_URL, TRAFFIC_URL])
 def test_endpoint_constants(path):
     assert path.startswith("https://")

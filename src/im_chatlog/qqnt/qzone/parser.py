@@ -388,7 +388,7 @@ def parse_emotion_dict(msg: dict, source: str = "msglist_v6") -> dict:
         msg.get("created_time") or msg.get("abstime"),
         msg.get("createTime") or msg.get("createTime2") or "",
     )
-    comments = _parse_comments(msg.get("commentlist") or msg.get("conlist"), anchor_ts=timestamp)
+    comments = _parse_comments(msg.get("commentlist"), anchor_ts=timestamp)
     likes = _parse_likes(msg)
     media = _parse_pictures_and_videos(msg)
     repost = _parse_repost(msg)

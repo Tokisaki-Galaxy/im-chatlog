@@ -42,7 +42,8 @@ chatlog qqnt qzone -c "123456789" --download-media -o exports/qzone
 
 QQ 空间模块只读访问网页接口，不需要 Playwright。动态列表优先走
 `emotion_cgi_msglist_v6`，被限流时自动切换到 `feeds3_html_more` 并按
-`externparam` 游标翻页；占位正文会尝试通过 `emotion_cgi_msgdetail_v6` 补全。
+`externparam` 游标翻页；占位正文会尝试通过 `emotion_cgi_msgdetail_v6` 补全；
+加 `--with-likes` 会调用 `qz_opcnt2` 补全点赞名单、点赞数与浏览数。
 登录态默认保存在 `~/.config/im-chatlog/qzone.json`。
 
 ---

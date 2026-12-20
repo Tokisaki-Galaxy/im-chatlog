@@ -317,6 +317,52 @@ class QzoneService:
         if failed:
             warnings.append(f"{failed} 条占位说说详情补全失败")
 
+    def _enrich_likes(
+        self,
+        target_uin: str | None,
+        items: list[dict],
+        warnings: list[str],
+        quiet: bool,
+    ) -> None:
+        failed = 0
+        for item in items:
+            uin = str(item.get("uin") or target_uin or "")
+            tid = str(item.get("tid") or "")
+            if not uin or not tid:
+                continue
+            try:
+                traffic = self.client.get_traffic(uin, tid)
+            except QzoneAuthError:
+                raise
+            except QzoneError:
+                failed += 1
+                continue
+            likes = traffic.get("likes") or []
+            if likes:
+                for like in likes:
+                    like["display_name"] = self._display_name(
+                        like.get("uin", ""), like.get("nickname", "")
+                    )
+                item["likes"] = likes
+            item["like_count"] = traffic.get("like_count", item.get("like_count", 0))
+            item["liked"] = bool(traffic.get("liked"))
+            item["like_complete"] = len(likes) >= int(item["like_count"] or 0)
+            stats = dict(item.get("stats") or {})
+            for key, value in (traffic.get("stats") or {}).items():
+                if value is not None:
+                    stats[key] = value
+            item["stats"] = stats
+            comment_total = int((traffic.get("stats") or {}).get("comment", 0) or 0)
+            if comment_total > 0:
+                item["comment_count"] = max(int(item.get("comment_count") or 0), comment_total)
+            if not quiet:
+                print(
+                    f"[*] 已补全点赞: {tid} 共 {item['like_count']} 个赞",
+                    flush=False,
+                )
+        if failed:
+            warnings.append(f"{failed} 条说说点赞信息获取失败")
+
     def collect(
         self,
         target_uin: str | None = None,
@@ -325,6 +371,7 @@ class QzoneService:
         until: str | None = None,
         limit: int | None = None,
         max_pages: int = 20,
+        with_likes: bool = False,
         download_media: bool = False,
         output_dir: Path | str | None = None,
         profile: dict | None = None,
@@ -371,6 +418,8 @@ class QzoneService:
 
         if not include_all and target_uin:
             self._recover_details(str(target_uin), items, warnings, quiet)
+        if with_likes:
+            self._enrich_likes(target_uin, items, warnings, quiet)
 
         target_profile = self._resolve_target_profile(target_uin, include_all, items, profile)
         payload_items = []
@@ -426,7 +475,10 @@ class QzoneService:
                 "media": item.get("media") or [],
                 "likes": likes,
                 "like_count": item.get("like_count", 0),
-                "like_complete": bool(likes),
+                "like_complete": (
+                    bool(item["like_complete"]) if "like_complete" in item else bool(likes)
+                ),
+                "liked": bool(item.get("liked", False)),
                 "comments": comments,
                 "comment_count": item.get("comment_count", 0),
                 "comment_complete": (

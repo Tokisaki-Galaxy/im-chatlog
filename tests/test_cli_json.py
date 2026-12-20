@@ -27,6 +27,7 @@ QQNT_CASES = [
     ["export", "-c", "20002", "--json"],
     ["qzone", "--json"],
     ["qzone", "-c", "20002", "--json"],
+    ["qzone", "-c", "20002", "--with-likes", "--json"],
     ["qzone", "login", "--json"],
     ["qzone", "status", "--json"],
     ["qzone", "logout", "--json"],

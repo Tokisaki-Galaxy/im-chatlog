@@ -49,6 +49,8 @@ def add_qzone_subparser(subparsers: Any) -> argparse.ArgumentParser:
                          help="截止日期 (例如 2026-12-31)")
     qzone_p.add_argument("-n", "--limit", type=int, default=None, help="最多返回条数")
     qzone_p.add_argument("--max-pages", type=int, default=20, help="最大翻页数 (默认 20)")
+    qzone_p.add_argument("--with-likes", action="store_true",
+                         help="逐条调用统计接口补全点赞名单、点赞数与浏览数")
     qzone_p.add_argument("--download-media", action="store_true", help="下载图片与视频到输出目录")
     qzone_p.add_argument("-o", "--output-dir", "--out-dir", dest="output_dir", default=None,
                          help="输出目录 (HTML 与媒体)")
@@ -270,6 +272,7 @@ def _handle_query(args: argparse.Namespace) -> None:
                 until=args.until,
                 limit=args.limit,
                 max_pages=args.max_pages,
+                with_likes=args.with_likes,
                 download_media=args.download_media,
                 output_dir=service_output_dir,
                 profile=profile,
