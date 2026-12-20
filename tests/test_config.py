@@ -5,12 +5,12 @@ import json
 
 import pytest
 
-from im_forensics.config import Config
+from im_chatlog.config import Config
 
 
 def test_config_roundtrip(tmp_path, monkeypatch):
     path = tmp_path / "nested" / "config.json"
-    monkeypatch.setenv("IM_FORENSICS_CONFIG", str(path))
+    monkeypatch.setenv("IM_CHATLOG_CONFIG", str(path))
 
     config = Config()
     assert config.path == path
@@ -27,7 +27,7 @@ def test_config_roundtrip(tmp_path, monkeypatch):
 
 
 def test_missing_file_yields_empty_sections(tmp_path, monkeypatch):
-    monkeypatch.setenv("IM_FORENSICS_CONFIG", str(tmp_path / "absent.json"))
+    monkeypatch.setenv("IM_CHATLOG_CONFIG", str(tmp_path / "absent.json"))
     config = Config()
     assert config.section("wechat") == {}
     assert config.get("nothing", "fallback") == "fallback"
@@ -35,7 +35,7 @@ def test_missing_file_yields_empty_sections(tmp_path, monkeypatch):
 
 def test_unknown_sections_are_preserved(tmp_path, monkeypatch):
     path = tmp_path / "config.json"
-    monkeypatch.setenv("IM_FORENSICS_CONFIG", str(path))
+    monkeypatch.setenv("IM_CHATLOG_CONFIG", str(path))
     path.write_text('{"custom": {"keep": true}}', encoding="utf-8")
 
     config = Config()
@@ -47,7 +47,7 @@ def test_unknown_sections_are_preserved(tmp_path, monkeypatch):
 
 def test_legacy_flat_qq_config_is_migrated(tmp_path, monkeypatch):
     path = tmp_path / "config.json"
-    monkeypatch.setenv("IM_FORENSICS_CONFIG", str(path))
+    monkeypatch.setenv("IM_CHATLOG_CONFIG", str(path))
     path.write_text(
         '{"uin": 12345, "db_dir": "D:/qq", "cache_dir": "data/qqnt_cache",'
         ' "databases": {"nt_msg.db": {"salt": "aa", "key": "bb"}}}',
@@ -66,7 +66,7 @@ def test_legacy_flat_qq_config_is_migrated(tmp_path, monkeypatch):
 
 def test_corrupt_config_raises_without_dataclass_loss(tmp_path, monkeypatch):
     path = tmp_path / "config.json"
-    monkeypatch.setenv("IM_FORENSICS_CONFIG", str(path))
+    monkeypatch.setenv("IM_CHATLOG_CONFIG", str(path))
     path.write_text("{ not json", encoding="utf-8")
 
     with pytest.raises(RuntimeError, match="JSON"):
@@ -77,7 +77,7 @@ def test_corrupt_config_raises_without_dataclass_loss(tmp_path, monkeypatch):
 
 def test_save_keeps_backup(tmp_path, monkeypatch):
     path = tmp_path / "config.json"
-    monkeypatch.setenv("IM_FORENSICS_CONFIG", str(path))
+    monkeypatch.setenv("IM_CHATLOG_CONFIG", str(path))
     config = Config()
     config.update_section("wechat", {"key": "aa" * 32})
     config.save()

@@ -25,5 +25,5 @@ def qqnt_key() -> bytes:
 @pytest.fixture
 def config_file(tmp_path, monkeypatch) -> Path:
     path = tmp_path / "config.json"
-    monkeypatch.setenv("IM_FORENSICS_CONFIG", str(path))
+    monkeypatch.setenv("IM_CHATLOG_CONFIG", str(path))
     return path

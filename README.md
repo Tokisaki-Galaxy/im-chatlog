@@ -1,4 +1,4 @@
-# IM-Forensics (即时通讯数据取证与关系分析工具库)
+# IM-Chatlog (即时通讯数据取证与关系分析工具库)
 
 针对微信 4.x、QQ NT 与 OpenCode V2 的本地数据取证、消息链路还原与关系动力学分析工具套件。
 
@@ -8,9 +8,9 @@
 ## 架构说明
 
 ```text
-im-forensics/
+im-chatlog/
 ├── config.json          # [本地持久化，受 .gitignore 保护] 目录与密钥配置
-├── src/im_forensics/
+├── src/im_chatlog/
 │   ├── config.py        # 统一配置读写 (原子替换)
 │   ├── db/              # 只读在线数据库层 (核心)
 │   │   ├── layout.py    # 微信/QQ 的物理页布局
@@ -54,7 +54,7 @@ pip install -e .
 }
 ```
 
-也可以用环境变量覆盖：`IM_FORENSICS_CONFIG`、`WECHAT_DB_DIR`、
+也可以用环境变量覆盖：`IM_CHATLOG_CONFIG`、`WECHAT_DB_DIR`、
 `WECHAT_DB_KEY`。QQ 的密钥在首次运行时会自动从进程中提取并写回配置。
 
 ### 1. 微信 CLI (`wechat-cli`)

@@ -2,7 +2,7 @@
 """统一配置文件读写。
 
 配置文件保存数据库路径与密钥，默认落在仓库根目录的 ``config.json``（已被
-``.gitignore`` 屏蔽）。可以通过 ``IM_FORENSICS_CONFIG`` 指向别处，便于把
+``.gitignore`` 屏蔽）。可以通过 ``IM_CHATLOG_CONFIG`` 指向别处，便于把
 凭据与代码分开存放。
 
 文件结构::
@@ -26,7 +26,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-CONFIG_ENV = "IM_FORENSICS_CONFIG"
+CONFIG_ENV = "IM_CHATLOG_CONFIG"
 CONFIG_FILENAME = "config.json"
 
 #: 旧版扁平的 QQ 配置键，读取时自动迁移到 ``qqnt`` 段。

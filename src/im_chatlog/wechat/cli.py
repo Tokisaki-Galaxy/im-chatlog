@@ -25,17 +25,17 @@ if str(PKG_ROOT) not in sys.path:
     sys.path.insert(0, str(PKG_ROOT))
 
 try:
-    from im_forensics.wechat.chat.service import ChatExportService
-    from im_forensics.wechat.common.config import WeChatConfig
-    from im_forensics.wechat.db import WeChatStore
-    from im_forensics.wechat.sns.service import SnsExportService
-    from im_forensics.db import DatabaseError, WrongKeyError
+    from im_chatlog.wechat.chat.service import ChatExportService
+    from im_chatlog.wechat.common.config import WeChatConfig
+    from im_chatlog.wechat.db import WeChatStore
+    from im_chatlog.wechat.sns.service import SnsExportService
+    from im_chatlog.db import DatabaseError, WrongKeyError
 except ImportError:
     from chat.service import ChatExportService
     from common.config import WeChatConfig
     from db import WeChatStore
     from sns.service import SnsExportService
-    from im_forensics.db import DatabaseError, WrongKeyError
+    from im_chatlog.db import DatabaseError, WrongKeyError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -249,7 +249,7 @@ def handle_export(args: argparse.Namespace) -> None:
     from_file = getattr(args, "from_file", None)
     if from_file:
         try:
-            from im_forensics.wechat.chat.preprocessor import process_xlsx_to_compact_csv
+            from im_chatlog.wechat.chat.preprocessor import process_xlsx_to_compact_csv
         except ImportError:
             from chat.preprocessor import process_xlsx_to_compact_csv
         xlsx_p = Path(from_file)
@@ -483,7 +483,7 @@ def handle_sns(args: argparse.Namespace) -> None:
 
 def handle_media(args: argparse.Namespace) -> None:
     try:
-        from im_forensics.wechat.media.image_export import ImageExportService
+        from im_chatlog.wechat.media.image_export import ImageExportService
     except ImportError:
         from media.image_export import ImageExportService
 
@@ -521,7 +521,7 @@ def handle_media(args: argparse.Namespace) -> None:
 
 def handle_voice(args: argparse.Namespace) -> None:
     try:
-        from im_forensics.wechat.media.voice_export import VoiceExportService
+        from im_chatlog.wechat.media.voice_export import VoiceExportService
     except ImportError:
         from media.voice_export import VoiceExportService
 

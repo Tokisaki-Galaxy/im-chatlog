@@ -9,16 +9,16 @@ import pytest
 @pytest.mark.parametrize(
     "module",
     [
-        "im_forensics.config",
-        "im_forensics.db",
-        "im_forensics.db.cipher",
-        "im_forensics.db.database",
-        "im_forensics.db.vfs",
-        "im_forensics.db.wal",
-        "im_forensics.wechat.db",
-        "im_forensics.qqnt.db",
-        "im_forensics.opencode.service",
-        "im_forensics.opencode.cli",
+        "im_chatlog.config",
+        "im_chatlog.db",
+        "im_chatlog.db.cipher",
+        "im_chatlog.db.database",
+        "im_chatlog.db.vfs",
+        "im_chatlog.db.wal",
+        "im_chatlog.wechat.db",
+        "im_chatlog.qqnt.db",
+        "im_chatlog.opencode.service",
+        "im_chatlog.opencode.cli",
     ],
 )
 def test_module_imports_standalone(module):
@@ -28,12 +28,12 @@ def test_module_imports_standalone(module):
 
 
 def test_qq_store_importable_before_resolver():
-    db_module = importlib.import_module("im_forensics.qqnt.db")
+    db_module = importlib.import_module("im_chatlog.qqnt.db")
     assert hasattr(db_module, "QQStore")
 
 
 def test_wechat_store_importable_first():
-    importlib.import_module("im_forensics.wechat.db")
-    from im_forensics.wechat.db import WeChatStore
+    importlib.import_module("im_chatlog.wechat.db")
+    from im_chatlog.wechat.db import WeChatStore
 
     assert WeChatStore.__name__ == "WeChatStore"

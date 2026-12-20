@@ -3,9 +3,9 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "im-forensics"
+name = "im-chatlog"
 version = "0.1.0"
-description = "Instant Messaging Forensics and Analysis Toolkit (WeChat & QQ NT)"
+description = "Instant Messaging Chatlog and Analysis Toolkit (WeChat & QQ NT)"
 readme = "README.md"
 authors = [{ name = "tokisaki" }]
 license = { text = "MIT" }
@@ -29,9 +29,9 @@ voice = [
 ]
 
 [project.scripts]
-wechat-cli = "im_forensics.wechat.cli:main"
-qqnt-cli = "im_forensics.qqnt.cli:main"
-opencode-cli = "im_forensics.opencode.cli:main"
+wechat-cli = "im_chatlog.wechat.cli:main"
+qqnt-cli = "im_chatlog.qqnt.cli:main"
+opencode-cli = "im_chatlog.opencode.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

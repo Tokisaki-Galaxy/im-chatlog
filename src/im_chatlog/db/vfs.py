@@ -28,7 +28,7 @@ _NAME_COUNTER = 0
 _WRITE_FLAGS = apsw.SQLITE_OPEN_READWRITE | apsw.SQLITE_OPEN_CREATE
 
 
-def _next_vfs_name(prefix: str = "imforensics") -> str:
+def _next_vfs_name(prefix: str = "imchatlog") -> str:
     global _NAME_COUNTER
     with _NAME_LOCK:
         _NAME_COUNTER += 1

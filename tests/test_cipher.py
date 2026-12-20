@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from im_forensics.db.cipher import PageCipher
-from im_forensics.db.errors import PageAuthError
-from im_forensics.db.layout import QQNT_LAYOUT, WECHAT_LAYOUT
+from im_chatlog.db.cipher import PageCipher
+from im_chatlog.db.errors import PageAuthError
+from im_chatlog.db.layout import QQNT_LAYOUT, WECHAT_LAYOUT
 
 from helpers import build_sqlite, derive_keys, encrypt_database, read_database_pages
 

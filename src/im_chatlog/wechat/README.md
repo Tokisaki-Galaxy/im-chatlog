@@ -39,7 +39,7 @@ wechat-cli sns -c "王韵怡" --download-media
 ## 目录与模块职责
 
 ```text
-im_forensics/wechat/
+im_chatlog/wechat/
 ├── cli.py                     # 命令行入口 (doctor/export/recent/search/analyze/rank/sns/media)
 ├── db.py                      # WeChatStore：在线库集合、密钥预热与只读连接
 ├── common/
@@ -82,7 +82,7 @@ im_forensics/wechat/
 ## Python 调用示例
 
 ```python
-from im_forensics.wechat.chat.service import ChatExportService
+from im_chatlog.wechat.chat.service import ChatExportService
 
 service = ChatExportService()  # 自动定位 db_storage 并读取配置密钥
 profile, messages = service.fetch_messages("王韵怡", limit=20)

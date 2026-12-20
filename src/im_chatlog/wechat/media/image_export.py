@@ -2,7 +2,7 @@
 """微信图片消息批量导出
 
 把某个联系人的图片消息从 ``msg/attach/<wxid_md5>/<YYYY-MM>/Img/`` 里取出来，
-用 :mod:`im_forensics.wechat.media.dat_image` 解密成可直接查看的 jpg/png。
+用 :mod:`im_chatlog.wechat.media.dat_image` 解密成可直接查看的 jpg/png。
 
 同一张图片在本地可能有三种形态：
     ``<md5>_h.dat``  高清原图（用户点开看过才会落盘）
@@ -84,7 +84,7 @@ class ImageExportService:
         self.contact_resolver = ContactResolver(self.store)
         self.attach_root = Path(attach_root) if attach_root else self._guess_attach_root()
         self.account_wxid = account_wxid or self._guess_account_wxid()
-        self.ffmpeg_path = ffmpeg_path or os.environ.get("IM_FORENSICS_FFMPEG") or shutil.which("ffmpeg")
+        self.ffmpeg_path = ffmpeg_path or os.environ.get("IM_CHATLOG_FFMPEG") or shutil.which("ffmpeg")
 
     # ------------------------------------------------------------------ 路径
     def _guess_attach_root(self) -> Path | None:

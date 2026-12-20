@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from im_forensics.db.cipher import PageCipher
-from im_forensics.db.layout import WECHAT_LAYOUT
-from im_forensics.db.wal import load_wal
+from im_chatlog.db.cipher import PageCipher
+from im_chatlog.db.layout import WECHAT_LAYOUT
+from im_chatlog.db.wal import load_wal
 
 from helpers import build_sqlite, encrypt_database, write_wal
 

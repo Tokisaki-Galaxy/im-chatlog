@@ -8,10 +8,10 @@ import threading
 import apsw
 import pytest
 
-from im_forensics.db import DecryptedDatabase, PageCipher
-from im_forensics.db.errors import PageAuthError
-from im_forensics.db.layout import WECHAT_LAYOUT, PageLayout
-from im_forensics.db.vfs import DecryptedVFS
+from im_chatlog.db import DecryptedDatabase, PageCipher
+from im_chatlog.db.errors import PageAuthError
+from im_chatlog.db.layout import WECHAT_LAYOUT, PageLayout
+from im_chatlog.db.vfs import DecryptedVFS
 
 from helpers import build_sqlite, encrypt_database, read_database_pages, write_wal
 
@@ -234,7 +234,7 @@ def test_missing_temp_dir_gives_readable_error(monkeypatch):
     """临时文件打不开时，报错要说清是临时目录，而不是甩 SQLite 的原始错误。"""
     import apsw
 
-    from im_forensics.db.vfs import DecryptedVFS
+    from im_chatlog.db.vfs import DecryptedVFS
 
     def boom(*args, **kwargs):
         raise apsw.CantOpenError("unable to open database file")

@@ -5,11 +5,11 @@ import sys
 
 import pytest
 
-from im_forensics.config import Config
-from im_forensics.db.layout import QQNT_LAYOUT
-from im_forensics.qqnt.chat.service import QQChatService
-from im_forensics.qqnt.common.config import MESSAGE_DB, PROFILE_DB, QQConfigManager
-from im_forensics.qqnt.db import QQStore
+from im_chatlog.config import Config
+from im_chatlog.db.layout import QQNT_LAYOUT
+from im_chatlog.qqnt.chat.service import QQChatService
+from im_chatlog.qqnt.common.config import MESSAGE_DB, PROFILE_DB, QQConfigManager
+from im_chatlog.qqnt.db import QQStore
 
 from helpers import build_sqlite, encrypt_database
 
@@ -117,7 +117,7 @@ def test_store_reads_live_database(qq_live):
 
 
 def test_contact_resolver(qq_live):
-    from im_forensics.qqnt.common.contact_resolver import QQContactResolver
+    from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
 
     store = QQStore.from_config()
     resolver = QQContactResolver(store)
@@ -126,7 +126,7 @@ def test_contact_resolver(qq_live):
 
 
 def test_chat_service(qq_live):
-    from im_forensics.qqnt.common.contact_resolver import QQContactResolver
+    from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
 
     store = QQStore.from_config()
     service = QQChatService(store, QQContactResolver(store))
@@ -161,7 +161,7 @@ def test_config_key_is_bound_to_salt(qq_live):
 
 
 def test_cli_doctor_smoke(qq_live, monkeypatch, capsys):
-    from im_forensics.qqnt.cli import main
+    from im_chatlog.qqnt.cli import main
 
     monkeypatch.setattr(sys, "argv", ["qqnt-cli", "doctor"])
     main()
@@ -172,7 +172,7 @@ def test_cli_doctor_smoke(qq_live, monkeypatch, capsys):
 
 def test_analyze_relationship_aggregates_every_message(qq_live):
     """关系指标必须遍历全部消息，不能只统计最后一条。"""
-    from im_forensics.qqnt.common.contact_resolver import QQContactResolver
+    from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
 
     store = QQStore.from_config()
     service = QQChatService(store, QQContactResolver(store))
@@ -200,7 +200,7 @@ def test_nighttime_latency_includes_small_hours(tmp_path, qqnt_key, config_file)
     """凌晨 0-9 点的回复延迟要计入夜间桶，不能整段丢弃。"""
     import datetime
 
-    from im_forensics.qqnt.common.contact_resolver import QQContactResolver
+    from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
 
     three_am = int(
         datetime.datetime.now().replace(hour=3, minute=0, second=0, microsecond=0).timestamp()
@@ -224,7 +224,7 @@ def test_nighttime_latency_includes_small_hours(tmp_path, qqnt_key, config_file)
 
 def test_system_message_inside_conversation_is_skipped(tmp_path, qqnt_key, config_file):
     """系统消息即使挂在会话里，也不计入发言量与连续发送。"""
-    from im_forensics.qqnt.common.contact_resolver import QQContactResolver
+    from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
 
     base = BASE_TIME
     rows = [

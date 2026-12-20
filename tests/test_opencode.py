@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from im_forensics.opencode.service import OpenCodeService, OpenCodeStore
+from im_chatlog.opencode.service import OpenCodeService, OpenCodeStore
 
 
 def add_message(conn, session_id, message_id, seq, role, created, text):
@@ -187,7 +187,7 @@ def test_rejects_legacy_schema(tmp_path):
 
 
 def test_cli_reports_corrupt_database(tmp_path, capsys):
-    from im_forensics.opencode.cli import main
+    from im_chatlog.opencode.cli import main
 
     path = tmp_path / "bad.db"
     path.write_bytes(b"not sqlite")

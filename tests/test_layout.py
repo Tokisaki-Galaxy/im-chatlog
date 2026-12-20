@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import pytest
 
-from im_forensics.db.layout import PENDING_BYTE, QQNT_LAYOUT, WECHAT_LAYOUT, PageLayout
+from im_chatlog.db.layout import PENDING_BYTE, QQNT_LAYOUT, WECHAT_LAYOUT, PageLayout
 
 
 def test_wechat_layout_defaults():

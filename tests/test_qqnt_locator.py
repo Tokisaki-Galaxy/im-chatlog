@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from im_forensics.config import Config
-from im_forensics.db import PageCipher
-from im_forensics.db.layout import QQNT_LAYOUT
+from im_chatlog.config import Config
+from im_chatlog.db import PageCipher
+from im_chatlog.db.layout import QQNT_LAYOUT
 
 from helpers import build_sqlite, encrypt_database
 
@@ -21,7 +21,7 @@ def test_qqnt_verify_matches_page_cipher(tmp_path, qqnt_key):
         handle.seek(QQNT_LAYOUT.header_size)
         page1 = handle.read(QQNT_LAYOUT.page_size)
 
-    from im_forensics.qqnt.crypto.key_extractor import verify_key_hmac
+    from im_chatlog.qqnt.crypto.key_extractor import verify_key_hmac
 
     assert verify_key_hmac(page1, qqnt_key) is True
     assert verify_key_hmac(page1, bytes(reversed(qqnt_key))) is False
@@ -29,7 +29,7 @@ def test_qqnt_verify_matches_page_cipher(tmp_path, qqnt_key):
 
 
 def test_key_extractor_uses_shared_layout():
-    from im_forensics.qqnt.crypto import key_extractor
+    from im_chatlog.qqnt.crypto import key_extractor
 
     assert key_extractor.EXT_HEADER == QQNT_LAYOUT.header_size
     assert key_extractor.PAGE_SIZE == QQNT_LAYOUT.page_size
@@ -47,7 +47,7 @@ def test_discovery_does_not_write_config(tmp_path, monkeypatch, config_file):
     config.save()
     before = config_file.read_bytes()
 
-    from im_forensics.qqnt.common import db_locator
+    from im_chatlog.qqnt.common import db_locator
 
     monkeypatch.setattr(db_locator, "DEFAULT_ROOTS", (root,))
     uin, db_dir, _msg, _profile = db_locator.QQNTLocator().get_default_account()
@@ -63,8 +63,8 @@ def test_set_account_persists_selection(tmp_path, monkeypatch, config_file):
         nt_db.mkdir(parents=True)
         (nt_db / "nt_msg.db").write_bytes(b"x")
 
-    from im_forensics.qqnt.common import db_locator
-    from im_forensics.qqnt.common.config import QQConfigManager
+    from im_chatlog.qqnt.common import db_locator
+    from im_chatlog.qqnt.common.config import QQConfigManager
 
     monkeypatch.setattr(db_locator, "DEFAULT_ROOTS", (root,))
     uin, db_dir = db_locator.QQNTLocator(QQConfigManager()).set_account(20002)
@@ -75,7 +75,7 @@ def test_set_account_persists_selection(tmp_path, monkeypatch, config_file):
 
 
 def test_missing_db_does_not_crash_status():
-    from im_forensics.db import DecryptedDatabase
+    from im_chatlog.db import DecryptedDatabase
 
     with pytest.raises(FileNotFoundError):
         DecryptedDatabase(

@@ -36,7 +36,7 @@ qqnt-cli export -c "张秀峰" --format compact -o "exports/zhangxiufeng.txt"
 ## 目录与模块职责
 
 ```text
-im_forensics/qqnt/
+im_chatlog/qqnt/
 ├── cli.py                     # 命令行入口 (doctor/contacts/recent/search/rank/analyze/export)
 ├── db.py                      # QQStore：在线库集合与只读连接
 ├── common/
@@ -70,7 +70,7 @@ im_forensics/qqnt/
    说明库被重建，旧密钥会被自动判定失效并触发重新提取。
 
 4. **只读在线读取**
-   查询走 `im_forensics.db` 的自定义 VFS，只解密实际命中的页；WAL 中的已
+   查询走 `im_chatlog.db` 的自定义 VFS，只解密实际命中的页；WAL 中的已
    提交帧在用户态回放，因此读到的是客户端当前这一刻的数据。
 
    消息方向取自 `40013`：`0` 是收到，`1`、`2`、`4`、`5` 是本人发送，`3` 是
@@ -92,9 +92,9 @@ im_forensics/qqnt/
 ## Python 调用示例
 
 ```python
-from im_forensics.qqnt.common.contact_resolver import QQContactResolver
-from im_forensics.qqnt.chat.service import QQChatService
-from im_forensics.qqnt.db import QQStore
+from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
+from im_chatlog.qqnt.chat.service import QQChatService
+from im_chatlog.qqnt.db import QQStore
 
 store = QQStore.from_config()
 service = QQChatService(store, QQContactResolver(store))

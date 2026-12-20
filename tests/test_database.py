@@ -4,9 +4,9 @@ from __future__ import annotations
 import pytest
 import apsw
 
-from im_forensics.db import DecryptedDatabase, PageCipher
-from im_forensics.db.errors import PageAuthError, WrongKeyError
-from im_forensics.db.layout import QQNT_LAYOUT, WECHAT_LAYOUT
+from im_chatlog.db import DecryptedDatabase, PageCipher
+from im_chatlog.db.errors import PageAuthError, WrongKeyError
+from im_chatlog.db.layout import QQNT_LAYOUT, WECHAT_LAYOUT
 
 from helpers import build_sqlite, encrypt_database, read_database_pages, write_wal
 

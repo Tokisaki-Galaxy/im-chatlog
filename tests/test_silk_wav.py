@@ -7,7 +7,7 @@ import struct
 
 import pytest
 
-from im_forensics.wechat.media.silk_wav import (
+from im_chatlog.wechat.media.silk_wav import (
     SILK_FRAME_MS,
     WECHAT_SILK_MAGIC,
     SilkDecodeError,

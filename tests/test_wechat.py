@@ -6,12 +6,12 @@ import sys
 
 import pytest
 
-from im_forensics.config import Config
-from im_forensics.db.layout import WECHAT_LAYOUT
-from im_forensics.wechat.chat.service import ChatExportService
-from im_forensics.wechat.common.config import WeChatConfig
-from im_forensics.wechat.common.db_locator import locate_wechat_db_dir
-from im_forensics.wechat.db import WeChatStore
+from im_chatlog.config import Config
+from im_chatlog.db.layout import WECHAT_LAYOUT
+from im_chatlog.wechat.chat.service import ChatExportService
+from im_chatlog.wechat.common.config import WeChatConfig
+from im_chatlog.wechat.common.db_locator import locate_wechat_db_dir
+from im_chatlog.wechat.db import WeChatStore
 
 from helpers import build_sqlite, encrypt_database
 
@@ -128,7 +128,7 @@ def test_invalid_key_length_rejected(config_file):
 
 
 def test_cli_doctor_smoke(wechat_live, monkeypatch, capsys):
-    from im_forensics.wechat.cli import main
+    from im_chatlog.wechat.cli import main
 
     monkeypatch.setattr(sys, "argv", ["wechat-cli", "doctor"])
     main()

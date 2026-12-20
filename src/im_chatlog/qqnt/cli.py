@@ -29,18 +29,18 @@ if str(PKG_ROOT) not in sys.path:
 try:
     import apsw
 
-    from im_forensics.db import DatabaseError
-    from im_forensics.qqnt.chat.excel_writer import QQChatExporter
-    from im_forensics.qqnt.chat.service import QQChatService
-    from im_forensics.qqnt.common.config import MESSAGE_DB, PROFILE_DB, QQConfigManager
-    from im_forensics.qqnt.common.contact_resolver import QQContactResolver
-    from im_forensics.qqnt.common.db_locator import QQNTLocator
-    from im_forensics.qqnt.common.time_utils import format_duration
-    from im_forensics.qqnt.db import QQStore
+    from im_chatlog.db import DatabaseError
+    from im_chatlog.qqnt.chat.excel_writer import QQChatExporter
+    from im_chatlog.qqnt.chat.service import QQChatService
+    from im_chatlog.qqnt.common.config import MESSAGE_DB, PROFILE_DB, QQConfigManager
+    from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
+    from im_chatlog.qqnt.common.db_locator import QQNTLocator
+    from im_chatlog.qqnt.common.time_utils import format_duration
+    from im_chatlog.qqnt.db import QQStore
 except ImportError:
     import apsw
 
-    from im_forensics.db import DatabaseError
+    from im_chatlog.db import DatabaseError
     from chat.excel_writer import QQChatExporter
     from chat.service import QQChatService
     from common.config import MESSAGE_DB, PROFILE_DB, QQConfigManager

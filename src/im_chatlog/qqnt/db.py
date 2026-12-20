@@ -2,7 +2,7 @@
 """QQ NT 在线数据库集合。
 
 QQ NT 的库文件前面有 1024 字节私有头，SQLCipher 无法直接识别，因此这里
-用 :mod:`im_forensics.db` 的只读 VFS 按页解密，不再生成明文副本。
+用 :mod:`im_chatlog.db` 的只读 VFS 按页解密，不再生成明文副本。
 """
 
 from __future__ import annotations
