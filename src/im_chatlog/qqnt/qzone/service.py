@@ -131,9 +131,12 @@ class QzoneService:
             nickname = str(profile.get("nickname") or "")
             if not nickname:
                 nickname = next((item.get("nickname", "") for item in items if item.get("nickname")), "")
+            display_name = str(profile.get("display_name") or "")
+            if not display_name or display_name == uin:
+                display_name = nickname or uin
             return {
                 "uin": uin,
-                "display_name": str(profile.get("display_name") or nickname or uin),
+                "display_name": display_name,
                 "nickname": nickname,
                 "remark": str(profile.get("remark") or ""),
             }
@@ -423,7 +426,7 @@ class QzoneService:
                 "media": item.get("media") or [],
                 "likes": likes,
                 "like_count": item.get("like_count", 0),
-                "like_complete": item.get("source") == "msglist_v6" or bool(likes),
+                "like_complete": bool(likes),
                 "comments": comments,
                 "comment_count": item.get("comment_count", 0),
                 "comment_complete": (

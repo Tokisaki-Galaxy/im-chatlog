@@ -13,6 +13,7 @@ import re
 from typing import Any
 from urllib.parse import unquote
 
+import json5
 from bs4 import BeautifulSoup
 
 from .errors import QzoneParseError
@@ -46,7 +47,11 @@ def parse_jsonp(text: str) -> Any:
             return json.loads(candidate)
         except json.JSONDecodeError:
             continue
-    raise QzoneParseError("无法解析 QQ 空间响应 JSON")
+    normalized = re.sub(r"\bundefined\b", "null", body)
+    try:
+        return json5.loads(normalized)
+    except Exception as exc:
+        raise QzoneParseError("无法解析 QQ 空间响应 JSON") from exc
 
 
 def decode_escaped_text(text: str) -> str:
@@ -536,6 +541,12 @@ def _extract_feed_comments(soup: BeautifulSoup, anchor_ts: int) -> list[dict]:
     comments = []
     for item in soup.select("li.comments-item"):
         nickname = item.get("data-nick") or ""
+        if not nickname:
+            nick_tag = item.select_one(".comments-content a.nickname, .comments-content a.name")
+            if nick_tag:
+                nickname = nick_tag.get_text(strip=True)
+        time_span = item.select_one("span.state")
+        time_text = time_span.get_text(strip=True) if time_span else ""
         content = _clean_comment_content(item, nickname)
         if not content:
             continue
@@ -546,8 +557,6 @@ def _extract_feed_comments(soup: BeautifulSoup, anchor_ts: int) -> list[dict]:
             parent_li = parent_div.find_parent("li", class_="comments-item")
             if parent_li:
                 parent_id = parent_li.get("data-tid") or None
-        time_span = item.select_one("span.state")
-        time_text = time_span.get_text(strip=True) if time_span else ""
         timestamp = parse_time_text(time_text, anchor_ts=anchor_ts or None)
         media = []
         for img in item.select(".comments-thumbnails img, .comments-content img"):
@@ -596,8 +605,12 @@ def _parse_single_feed(feed: dict, target_uin: str | None = None) -> dict | None
     orig_tid = ""
     orig_uin = ""
     if feed_data:
-        author_uin = author_uin or str(feed_data.get("data-uin") or feed_data.get("data-opuin") or "")
-        tid = tid or str(feed_data.get("data-tid") or "")
+        data_uin = str(feed_data.get("data-uin") or feed_data.get("data-opuin") or "")
+        data_tid = str(feed_data.get("data-tid") or "")
+        if data_uin:
+            author_uin = data_uin
+        if data_tid:
+            tid = data_tid
         orig_tid = str(feed_data.get("data-origtid") or "")
         orig_uin = str(feed_data.get("data-origuin") or "")
     if not author_uin or not tid:
@@ -623,8 +636,24 @@ def _parse_single_feed(feed: dict, target_uin: str | None = None) -> dict | None
     if direct_div is None and content_divs:
         direct_div = content_divs[0]
     text = direct_div.get_text(" ", strip=True) if direct_div else ""
+    author_nickname = ""
+    if not text:
+        text_box = soup.select_one("div.txt-box div.inner") or soup.select_one("div.txt-box")
+        if text_box:
+            name_tag = text_box.select_one("a.nickname, a.f-name")
+            if name_tag:
+                author_nickname = name_tag.get_text(strip=True)
+            text = text_box.get_text(" ", strip=True)
+            if author_nickname and text.startswith(author_nickname):
+                text = text[len(author_nickname):].lstrip(" :：")
+    if not author_nickname and direct_div:
+        name_tag = direct_div.select_one("a.nickname, a.f-name") or soup.select_one("div.f-nick a.f-name")
+        if name_tag:
+            author_nickname = name_tag.get_text(strip=True)
 
-    quote_div = soup.select_one("div.txt-box, div.f-quote, div.f-info-quote")
+    quote_div = soup.select_one("div.f-quote, div.f-info-quote")
+    if quote_div is None and direct_div is not None:
+        quote_div = soup.select_one("div.txt-box")
     quote_text = quote_div.get_text(" ", strip=True) if quote_div else ""
     if "：" in quote_text:
         quote_text = quote_text.split("：", 1)[1].strip()
@@ -647,13 +676,14 @@ def _parse_single_feed(feed: dict, target_uin: str | None = None) -> dict | None
 
     media = _extract_feed_html_media(soup)
     comments = _extract_feed_comments(soup, anchor_ts=timestamp)
-    comment_count = _to_int(feed.get("cmtnum"))
+    comment_count = _to_int(feed.get("cmtnum") or feed.get("commentcnt"))
     if comment_count == 0:
         comment_count = len(comments)
+    like_count = _to_int(feed.get("likecount") or feed.get("likenum") or feed.get("likecnt"))
     return {
         "tid": tid,
         "uin": author_uin,
-        "nickname": str(feed.get("nickname") or ""),
+        "nickname": author_nickname or str(feed.get("nickname") or ""),
         "display_name": "",
         "timestamp": timestamp,
         "datetime": format_timestamp(timestamp),
@@ -661,11 +691,10 @@ def _parse_single_feed(feed: dict, target_uin: str | None = None) -> dict | None
         "repost": repost,
         "media": media,
         "likes": [],
-        "like_count": _to_int(feed.get("likecount") or feed.get("likenum")),
+        "like_count": like_count,
         "comments": comments,
         "comment_count": comment_count,
-        "stats": {"like": _to_int(feed.get("likecount") or feed.get("likenum")),
-                  "comment": comment_count, "forward": 0},
+        "stats": {"like": like_count, "comment": comment_count, "forward": 0},
         "source_name": "",
         "location": "",
         "source": "feeds3",

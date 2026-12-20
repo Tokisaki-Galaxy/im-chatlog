@@ -86,6 +86,8 @@ def test_cookie_file_variants(tmp_path):
 def test_jsonp_and_time_parser():
     data = parse_jsonp("_preloadCallback({\"code\":0,\"value\":undefined});")
     assert data == {"code": 0, "value": None}
+    real_shape = parse_jsonp("{code:0,data:{main:{hasMoreFeeds:true},data:[undefined]}}")
+    assert real_shape["data"]["main"]["hasMoreFeeds"] is True
     anchor = 1700000000
     assert parse_time_text("2026-10-29 12:26", anchor_ts=anchor) > 0
     assert parse_time_text("昨天 12:30", anchor_ts=anchor) > 0
