@@ -1,6 +1,6 @@
 ---
 name: im-chatlog
-description: 查询、检索、导出与分析微信和 QQ 聊天记录，导出微信朋友圈。用户提到聊天记录、微信消息、QQ消息、最近消息、聊天关键词、关系分析、聊天导出、朋友圈时使用。
+description: 查询、检索、导出与分析微信、QQ 聊天记录、微信朋友圈以及 OpenCode 本地会话。用户提到聊天记录、微信消息、QQ消息、最近消息、聊天关键词、关系分析、聊天导出、朋友圈、OpenCode 会话检索、历史对话时使用。
 ---
 
 # im-chatlog
@@ -29,6 +29,10 @@ chatlog qqnt search -q "<关键词>" -C 2 --json
 chatlog qqnt analyze -c "<QQ号>" --json
 chatlog qqnt export -c "<QQ号>" --format compact -o <文件> --json
 chatlog qqnt doctor --json
+
+chatlog opencode sessions -n 20 --json
+chatlog opencode recent -s "<会话ID前缀或标题>" -n 30 --json
+chatlog opencode search -q "<关键词>" -C 2 --json
 ```
 
 ## 规则
@@ -38,4 +42,5 @@ chatlog qqnt doctor --json
 - 工具只读本地在线库，不改原始数据。
 - 微信长文本解压与会话清洗复用 `im_chatlog` 模块。
 - 朋友圈 `sns --json` 返回作者、正文、媒体、点赞与评论，`--download-media` 会补充媒体本地路径。
+- OpenCode 会话默认读取本地 `opencode.db`，自定义路径用 `chatlog opencode --db <路径> sessions --json`。
 - 完整参数见 `Z:\Code\GitHub\im-chatlog\README.md`。
