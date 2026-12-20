@@ -37,6 +37,7 @@ try:
     from im_chatlog.qqnt.common.db_locator import QQNTLocator
     from im_chatlog.qqnt.common.time_utils import format_duration
     from im_chatlog.qqnt.db import QQStore
+    from im_chatlog.qqnt.qzone.cli import add_qzone_subparser, handle_qzone
 except ImportError:
     import apsw
 
@@ -48,6 +49,7 @@ except ImportError:
     from common.db_locator import QQNTLocator
     from common.time_utils import format_duration
     from db import QQStore
+    from qzone.cli import add_qzone_subparser, handle_qzone
 
 
 def ensure_ready(verbose: bool = False) -> tuple[QQChatService, QQContactResolver]:
@@ -485,6 +487,9 @@ def build_parser() -> argparse.ArgumentParser:
     export_p.add_argument("-o", "--output", default=None, help="输出文件路径")
     export_p.add_argument("--json", action="store_true", help="以结构化 JSON 输出导出结果")
 
+    # 8. qzone
+    add_qzone_subparser(subparsers)
+
     return parser
 
 
@@ -507,6 +512,7 @@ def main(argv: list[str] | None = None) -> None:
         "rank": handle_rank,
         "analyze": handle_analyze,
         "export": handle_export,
+        "qzone": handle_qzone,
     }
 
     handler = handlers.get(args.subcommand)

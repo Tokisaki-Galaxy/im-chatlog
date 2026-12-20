@@ -25,6 +25,11 @@ QQNT_CASES = [
     ["rank", "--json"],
     ["analyze", "-c", "20002", "--json"],
     ["export", "-c", "20002", "--json"],
+    ["qzone", "--json"],
+    ["qzone", "-c", "20002", "--json"],
+    ["qzone", "login", "--json"],
+    ["qzone", "status", "--json"],
+    ["qzone", "logout", "--json"],
 ]
 
 OPENCODE_CASES = [

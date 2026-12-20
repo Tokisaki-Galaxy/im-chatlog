@@ -32,7 +32,18 @@ chatlog qqnt export -c "张秀峰" --format compact -o "exports/zhangxiufeng.txt
 
 # 8. 所有子命令均支持 --json
 chatlog qqnt doctor --json
+
+# 9. QQ 空间动态只读导出
+chatlog qqnt qzone login --cookie "uin=o123; p_skey=..."
+chatlog qqnt qzone login --qr
+chatlog qqnt qzone -c "123456789" --json
+chatlog qqnt qzone -c "123456789" --download-media -o exports/qzone
 ```
+
+QQ 空间模块只读访问网页接口，不需要 Playwright。动态列表优先走
+`emotion_cgi_msglist_v6`，被限流时自动切换到 `feeds3_html_more` 并按
+`externparam` 游标翻页；占位正文会尝试通过 `emotion_cgi_msgdetail_v6` 补全。
+登录态默认保存在 `~/.config/im-chatlog/qzone.json`。
 
 ---
 

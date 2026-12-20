@@ -22,6 +22,10 @@ analysis_reports/data/
 **/config.json.bak
 *.key
 *.salt
+**/qzone.json
+**/qzone_qr.png
+**/cookies.json
+**/cookies.txt
 
 # 导出大文件与报表产物
 output/

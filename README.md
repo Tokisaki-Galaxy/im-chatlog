@@ -90,6 +90,28 @@ chatlog qqnt export -c "李四" --format compact
 
 所有 `chatlog qqnt` 子命令均支持 `--json`，JSON 模式标准输出只包含结构化结果。
 
+### QQ 空间只读导出 (`chatlog qqnt qzone`)
+
+QQ 空间动态可以通过网页接口只读导出，不需要 Playwright。
+
+```bash
+chatlog qqnt qzone login --cookie "uin=o123456; p_uin=o123456; skey=xxx; p_skey=yyy"
+chatlog qqnt qzone login --qr             # 纯 HTTP 扫码，二维码保存到本地
+chatlog qqnt qzone status --json
+chatlog qqnt qzone logout
+
+chatlog qqnt qzone -c "123456789" --json
+chatlog qqnt qzone -c "123456789" -s 2026-01-01 -u 2026-12-31 --download-media -o exports/qzone
+chatlog qqnt qzone --self --json
+chatlog qqnt qzone --all --limit 100 --json
+```
+
+登录态默认保存在 `~/.config/im-chatlog/qzone.json`，可用 `IM_CHATLOG_QZONE_SESSION` 或 `--session-file` 覆盖。Cookie 也可以通过 `IM_CHATLOG_QZONE_COOKIE` 临时提供。
+
+默认生成离线 HTML；加 `--json` 时只输出机器可读动态列表，不生成 HTML。每条动态包含正文、转发内容、媒体、点赞、评论、时间、来源设备与数据来源标记。旧列表接口被限流时会自动切换到 `feeds3_html_more` 动态流，占位正文会尝试通过详情接口补全。
+
+该模块的请求与解析逻辑参考并适配了 MIT 协议的 `Maizone` 与 `qq_zone_api` 项目，详见仓库根目录 `THIRD_PARTY_NOTICES.md`。
+
 ### 3. OpenCode V2 CLI (`chatlog opencode`)
 
 ```bash
