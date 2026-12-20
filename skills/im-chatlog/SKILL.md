@@ -1,0 +1,41 @@
+---
+name: im-chatlog
+description: 查询、检索、导出与分析微信和 QQ 聊天记录，导出微信朋友圈。用户提到聊天记录、微信消息、QQ消息、最近消息、聊天关键词、关系分析、聊天导出、朋友圈时使用。
+---
+
+# im-chatlog
+
+本地聊天记录工具，直接读取在线库。优先调用 CLI，不要手写数据库解析。
+
+## 命令
+
+- 微信：`chatlog wechat`
+- QQ：`chatlog qqnt`
+- OpenCode 会话：`chatlog opencode`
+
+## 常用
+
+```bash
+chatlog wechat recent -c "<联系人>" -n 20 --json
+chatlog wechat search -c "<联系人>" -q "<关键词>" -C 2 --json
+chatlog wechat analyze -c "<联系人>" --json
+chatlog wechat rank -n 15 --json
+chatlog wechat export -c "<联系人>" --format compact -o <目录> --json
+chatlog wechat sns -c "<联系人>" --json
+chatlog wechat doctor --json
+
+chatlog qqnt recent -c "<QQ号>" -n 20 --json
+chatlog qqnt search -q "<关键词>" -C 2 --json
+chatlog qqnt analyze -c "<QQ号>" --json
+chatlog qqnt export -c "<QQ号>" --format compact -o <文件> --json
+chatlog qqnt doctor --json
+```
+
+## 规则
+
+- 解析输出一律加 `--json`，需要筛选时接 `jq`。
+- 参数不确定先看 `--help`。
+- 工具只读本地在线库，不改原始数据。
+- 微信长文本解压与会话清洗复用 `im_chatlog` 模块。
+- 朋友圈 `sns --json` 返回作者、正文、媒体、点赞与评论，`--download-media` 会补充媒体本地路径。
+- 完整参数见 `Z:\Code\GitHub\im-chatlog\README.md`。
