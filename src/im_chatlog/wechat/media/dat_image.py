@@ -31,7 +31,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-from Crypto.Cipher import AES
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 __all__ = [
     "DatImageKey",
@@ -49,6 +49,7 @@ __all__ = [
 ]
 
 IMAGE_MAGIC = b"\x07\x08\x56\x32\x08\x07"
+_AES_BLOCK_SIZE = 16
 
 _SIGNATURES = (
     (b"\xff\xd8\xff", "jpg"),
@@ -103,7 +104,7 @@ def _unpad_pkcs7(data: bytes) -> bytes | None:
     if not data:
         return None
     pad = data[-1]
-    if 1 <= pad <= AES.block_size and data[-pad:] == bytes([pad]) * pad:
+    if 1 <= pad <= _AES_BLOCK_SIZE and data[-pad:] == bytes([pad]) * pad:
         return data[:-pad]
     return None
 
@@ -125,12 +126,13 @@ def decrypt_dat(data: bytes, key: DatImageKey) -> tuple[bytes | None, str]:
 
     aes_len, xor_len = struct.unpack("<II", data[6:14])
     body = data[15:]
-    aes_block_len = aes_len + AES.block_size
+    aes_block_len = aes_len + _AES_BLOCK_SIZE
     if len(body) < aes_block_len + xor_len:
         return None, f"长度不足 (aes={aes_len} xor={xor_len} body={len(body)})"
 
-    cipher = AES.new(key.aes_key, AES.MODE_ECB)
-    head = _unpad_pkcs7(cipher.decrypt(body[:aes_block_len]))
+    decryptor = Cipher(algorithms.AES(key.aes_key), modes.ECB()).decryptor()
+    decrypted_head = decryptor.update(body[:aes_block_len]) + decryptor.finalize()
+    head = _unpad_pkcs7(decrypted_head)
     if head is None:
         return None, "AES 段 PKCS7 校验失败，密钥不匹配"
 

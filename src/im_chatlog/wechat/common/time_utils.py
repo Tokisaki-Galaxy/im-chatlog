@@ -14,7 +14,12 @@ DEFAULT_TZ = ZoneInfo("Asia/Shanghai")
 WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
 
 
-def parse_date_boundary(date_str: str, is_end: bool, default_year: int | None = None, tz: ZoneInfo = DEFAULT_TZ) -> datetime.datetime:
+def parse_date_boundary(
+    date_str: str,
+    is_end: bool,
+    default_year: int | None = None,
+    tz: ZoneInfo = DEFAULT_TZ,
+) -> datetime.datetime:
     """解析日期字符串并返回指定时区的当天起始 (00:00:00) 或截止 (23:59:59) 时间。
 
     支持格式:

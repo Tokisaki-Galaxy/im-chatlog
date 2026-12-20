@@ -43,7 +43,8 @@ CSS_STYLES = """
 
 body {
     background-color: var(--wx-bg);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     color: var(--wx-text-main);
     line-height: 1.5;
     padding-bottom: 60px;
@@ -446,13 +447,16 @@ def render_sns_html(
                     if not local_thumb:
                         continue
 
+                    onclick = f"openLightbox('{html.escape(local_full)}')"
                     if count == 1:
                         items_markup.append(
-                            f"<img src='{html.escape(local_thumb)}' alt='图片' onclick=\"openLightbox('{html.escape(local_full)}')\" loading='lazy'>"
+                            f"<img src='{html.escape(local_thumb)}' alt='图片' "
+                            f"onclick=\"{onclick}\" loading='lazy'>"
                         )
                     else:
                         items_markup.append(
-                            f"<div class='media-thumb-box'><img src='{html.escape(local_thumb)}' alt='图片' onclick=\"openLightbox('{html.escape(local_full)}')\" loading='lazy'></div>"
+                            f"<div class='media-thumb-box'><img src='{html.escape(local_thumb)}' "
+                            f"alt='图片' onclick=\"{onclick}\" loading='lazy'></div>"
                         )
 
                 if items_markup:
@@ -502,7 +506,10 @@ def render_sns_html(
                         u_r = cm["reply_username"]
                         p_r = contact_map.get(u_r)
                         d_r = p_r.display_name if p_r else (cm["reply_nickname"] or u_r)
-                        reply_part = f"<span class='comment-reply'>回复</span><span class='comment-author'>{html.escape(d_r)}</span>"
+                        reply_part = (
+                            "<span class='comment-reply'>回复</span>"
+                            f"<span class='comment-author'>{html.escape(d_r)}</span>"
+                        )
 
                     c_rows.append(
                         f"<div class='comment-item'>"

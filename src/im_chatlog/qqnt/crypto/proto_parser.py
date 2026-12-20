@@ -187,9 +187,10 @@ class QQMsgContentParser:
 
         type_id = elem_dict.get("elem_type_id", 0)
 
+        filename = elem_dict.get("filename", "")
         if "text" in elem_dict:
             return {"type": "text", "content": elem_dict["text"]}
-        elif type_id == 2 or ("filename" in elem_dict and any(elem_dict["filename"].lower().endswith(ext) for ext in [".jpg", ".png", ".gif", ".webp"])):
+        elif type_id == 2 or filename.lower().endswith((".jpg", ".png", ".gif", ".webp")):
             return {
                 "type": "image",
                 "filename": elem_dict.get("filename", ""),

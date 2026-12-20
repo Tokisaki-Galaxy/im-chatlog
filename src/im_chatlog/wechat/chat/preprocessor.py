@@ -215,7 +215,6 @@ def resolve_quotes(events: list[dict]) -> dict:
         body = ev["body"]
         m = re.search(r"\(引用\s*([^:]+?):\s*(.*?)\)\s*$", body, re.S)
         if m:
-            quoted_user = m.group(1).strip()
             quoted_text = m.group(2).strip()
             orig_match = None
 
@@ -354,7 +353,14 @@ def emit_compact_data(events: list[dict], session_minutes: int) -> tuple[list[li
         "stats": stats,
         "raw_chars": raw_chars,
         "out_chars": out_chars,
-        "range": (min(all_times).strftime("%Y-%m-%d %H:%M"), max(all_times).strftime("%Y-%m-%d %H:%M")) if all_times else None,
+        "range": (
+            (
+                min(all_times).strftime("%Y-%m-%d %H:%M"),
+                max(all_times).strftime("%Y-%m-%d %H:%M"),
+            )
+            if all_times
+            else None
+        ),
     }
     return rows, summary
 
@@ -370,7 +376,9 @@ def generate_summary_text(summary: dict) -> str:
     lines.append(f"转发块数: {summary['stats']['fwd_blocks']} | 转发子消息数: {summary['stats']['fwd_sub']}")
     q = summary["quote"]
     lines.append(
-        f"引用消息: 精确命中 {q.get('exact', 0)} | 疑似命中 {summary['stats'].get('quote_like', 0)} | 未命中 {summary['stats'].get('quote_none', 0)}"
+        f"引用消息: 精确命中 {q.get('exact', 0)} | "
+        f"疑似命中 {summary['stats'].get('quote_like', 0)} | "
+        f"未命中 {summary['stats'].get('quote_none', 0)}"
     )
     lines.append("")
     lines.append("---- 主对话发送者分布 ----")

@@ -165,7 +165,10 @@ def build_parser() -> argparse.ArgumentParser:
     voice_p.add_argument("-u", "-e", "--until", "--end", dest="until", default=None, help="截止时间 (例如 2026-09-10, 0910)")
     voice_p.add_argument("-o", "--output-dir", "--out-dir", dest="output_dir", required=True, help="语音输出目录")
     voice_p.add_argument("-d", "--db-dir", default=None, help="微信在线 db_storage 目录")
-    voice_p.add_argument("--format", dest="fmt", default="wav", choices=("wav", "silk"), help="输出格式 (wav 需要 pilk, silk 只还原封装)")
+    voice_p.add_argument(
+        "--format", dest="fmt", default="wav", choices=("wav", "silk"),
+        help="输出格式 (wav 需要 pilk, silk 只还原封装)",
+    )
     voice_p.add_argument("--json", action="store_true", help="以结构化 JSON 输出结果")
 
     return parser

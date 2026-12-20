@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -128,6 +129,22 @@ def test_invalid_key_length_rejected(config_file):
     Config(config_file).save()
     with pytest.raises(RuntimeError, match="32 字节"):
         WeChatConfig().key_bytes()
+
+
+def test_dat_image_decrypt_with_cryptography():
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from im_chatlog.wechat.media.dat_image import IMAGE_MAGIC, decrypt_dat, derive_image_key
+
+    key = derive_image_key(1234, "wxid_demo")
+    head = b"\xff\xd8\xff\xe0hello"
+    pad_len = 16 - len(head)
+    padded = head + bytes([pad_len]) * pad_len
+    encryptor = Cipher(algorithms.AES(key.aes_key), modes.ECB()).encryptor()
+    encrypted = encryptor.update(padded) + encryptor.finalize()
+    data = IMAGE_MAGIC + struct.pack("<II", 0, 0) + b"\x01" + encrypted
+    plain, ext = decrypt_dat(data, key)
+    assert plain == head
+    assert ext == "jpg"
 
 
 def test_cli_doctor_smoke(wechat_live, monkeypatch, capsys):

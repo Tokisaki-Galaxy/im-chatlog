@@ -31,14 +31,30 @@ class Isaac64:
 
         def mix():
             nonlocal a, b, c, d, e, f, g, h
-            a = (a - e) & self.MASK; f ^= h >> 9; h = (h + a) & self.MASK
-            b = (b - f) & self.MASK; g ^= (a << 9) & self.MASK; a = (a + b) & self.MASK
-            c = (c - g) & self.MASK; h ^= b >> 23; b = (b + c) & self.MASK
-            d = (d - h) & self.MASK; a ^= (c << 15) & self.MASK; c = (c + d) & self.MASK
-            e = (e - a) & self.MASK; b ^= d >> 14; d = (d + e) & self.MASK
-            f = (f - b) & self.MASK; c ^= (e << 20) & self.MASK; e = (e + f) & self.MASK
-            g = (g - c) & self.MASK; d ^= f >> 17; f = (f + g) & self.MASK
-            h = (h - d) & self.MASK; e ^= (g << 14) & self.MASK; g = (g + h) & self.MASK
+            a = (a - e) & self.MASK
+            f ^= h >> 9
+            h = (h + a) & self.MASK
+            b = (b - f) & self.MASK
+            g ^= (a << 9) & self.MASK
+            a = (a + b) & self.MASK
+            c = (c - g) & self.MASK
+            h ^= b >> 23
+            b = (b + c) & self.MASK
+            d = (d - h) & self.MASK
+            a ^= (c << 15) & self.MASK
+            c = (c + d) & self.MASK
+            e = (e - a) & self.MASK
+            b ^= d >> 14
+            d = (d + e) & self.MASK
+            f = (f - b) & self.MASK
+            c ^= (e << 20) & self.MASK
+            e = (e + f) & self.MASK
+            g = (g - c) & self.MASK
+            d ^= f >> 17
+            f = (f + g) & self.MASK
+            h = (h - d) & self.MASK
+            e ^= (g << 14) & self.MASK
+            g = (g + h) & self.MASK
 
         for _ in range(4):
             mix()
@@ -54,8 +70,14 @@ class Isaac64:
                 g = (g + self.randrsl[i + 6]) & self.MASK
                 h = (h + self.randrsl[i + 7]) & self.MASK
             mix()
-            self.mm[i] = a; self.mm[i + 1] = b; self.mm[i + 2] = c; self.mm[i + 3] = d
-            self.mm[i + 4] = e; self.mm[i + 5] = f; self.mm[i + 6] = g; self.mm[i + 7] = h
+            self.mm[i] = a
+            self.mm[i + 1] = b
+            self.mm[i + 2] = c
+            self.mm[i + 3] = d
+            self.mm[i + 4] = e
+            self.mm[i + 5] = f
+            self.mm[i + 6] = g
+            self.mm[i + 7] = h
 
         if flag:
             for i in range(0, 256, 8):
@@ -68,8 +90,14 @@ class Isaac64:
                 g = (g + self.mm[i + 6]) & self.MASK
                 h = (h + self.mm[i + 7]) & self.MASK
                 mix()
-                self.mm[i] = a; self.mm[i + 1] = b; self.mm[i + 2] = c; self.mm[i + 3] = d
-                self.mm[i + 4] = e; self.mm[i + 5] = f; self.mm[i + 6] = g; self.mm[i + 7] = h
+                self.mm[i] = a
+                self.mm[i + 1] = b
+                self.mm[i + 2] = c
+                self.mm[i + 3] = d
+                self.mm[i + 4] = e
+                self.mm[i + 5] = f
+                self.mm[i + 6] = g
+                self.mm[i + 7] = h
 
         self._isaac64()
         self.randcnt = 256

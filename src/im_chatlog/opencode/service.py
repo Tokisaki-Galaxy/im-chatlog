@@ -233,7 +233,15 @@ class OpenCodeService:
     @staticmethod
     def _messages_sql(where: str = "", join_sessions: bool = False) -> str:
         """按消息聚合 text part，避免分片被误算成多条消息。"""
-        session_columns = "s.title, s.directory, s.parent_id, s.time_created AS session_created, s.time_updated AS session_updated" if join_sessions else "NULL, NULL, NULL, NULL AS session_created, NULL AS session_updated"
+        if join_sessions:
+            session_columns = (
+                "s.title, s.directory, s.parent_id, "
+                "s.time_created AS session_created, s.time_updated AS session_updated"
+            )
+        else:
+            session_columns = (
+                "NULL, NULL, NULL, NULL AS session_created, NULL AS session_updated"
+            )
         return f"""
             SELECT * FROM (
                 SELECT m.session_id, m.id AS message_id, m.seq, m.type AS role,

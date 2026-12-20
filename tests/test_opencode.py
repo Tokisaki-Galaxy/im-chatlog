@@ -161,9 +161,19 @@ def test_wal_visible_and_connection_read_only(tmp_path):
     writer.execute("PRAGMA journal_mode = WAL")
     writer.executescript(
         """
-        CREATE TABLE session_v2 (id TEXT PRIMARY KEY, title TEXT, directory TEXT, parent_id TEXT, time_created INTEGER, time_updated INTEGER);
-        CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT);
-        CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, call_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT, PRIMARY KEY (message_id, ordinal));
+        CREATE TABLE session_v2 (
+            id TEXT PRIMARY KEY, title TEXT, directory TEXT, parent_id TEXT,
+            time_created INTEGER, time_updated INTEGER
+        );
+        CREATE TABLE session_message (
+            id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER,
+            time_created INTEGER, time_updated INTEGER, data TEXT
+        );
+        CREATE TABLE session_part (
+            message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT,
+            call_id TEXT, time_created INTEGER, time_updated INTEGER,
+            data TEXT, PRIMARY KEY (message_id, ordinal)
+        );
         """
     )
     writer.execute("INSERT INTO session_v2 VALUES ('ses_wal', 'WAL', 'Z:/work', NULL, 1000, 1000)")
