@@ -2,8 +2,9 @@
 """统一配置文件读写。
 
 配置文件保存数据库路径与密钥，默认落在仓库根目录的 ``config.json``（已被
-``.gitignore`` 屏蔽）。可以通过 ``IM_CHATLOG_CONFIG`` 指向别处，便于把
-凭据与代码分开存放。
+``.gitignore`` 屏蔽）。安装包运行时优先读取 ``~/.config/im-chatlog/config.json``，
+若当前目录已有 ``config.json`` 也会兼容使用。可以通过 ``IM_CHATLOG_CONFIG``
+指向别处，便于把凭据与代码分开存放。
 
 文件结构::
 
@@ -33,16 +34,29 @@ CONFIG_FILENAME = "config.json"
 LEGACY_QQ_KEYS = ("uin", "db_dir", "cache_dir", "databases")
 
 
+def user_config_path() -> Path:
+    """跨平台约定位置：``~/.config/im-chatlog/config.json``。"""
+    return Path.home() / ".config" / "im-chatlog" / CONFIG_FILENAME
+
+
 def default_config_path() -> Path:
-    """确定配置文件位置：环境变量优先，其次仓库根目录，最后当前目录。"""
+    """确定配置文件位置。
+
+    优先级：环境变量 > 源码检出根目录 > 用户配置目录 > 当前目录。
+    """
     override = os.environ.get(CONFIG_ENV)
     if override:
         return Path(override).expanduser().resolve()
     repo_root = Path(__file__).resolve().parents[2]
-    repo_config = repo_root / CONFIG_FILENAME
-    if repo_config.exists():
-        return repo_config
-    return (Path.cwd() / CONFIG_FILENAME).resolve()
+    if (repo_root / "src" / "im_chatlog").is_dir():
+        return (repo_root / CONFIG_FILENAME).resolve()
+    user_config = user_config_path()
+    if user_config.is_file():
+        return user_config.resolve()
+    cwd_config = Path.cwd() / CONFIG_FILENAME
+    if cwd_config.is_file():
+        return cwd_config.resolve()
+    return user_config
 
 
 class Config:

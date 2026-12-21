@@ -1,0 +1,5 @@
+include LICENSE
+include THIRD_PARTY_NOTICES.md
+include README.md
+global-exclude config.json config.json.bak config.json.tmp
+global-exclude *.db *.db-wal *.db-shm *.key *.salt

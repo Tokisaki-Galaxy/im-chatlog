@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from im_chatlog import config as config_module
 from im_chatlog.config import Config
 
 
@@ -87,3 +88,27 @@ def test_save_keeps_backup(tmp_path, monkeypatch):
     backup = path.with_name("config.json.bak")
     assert backup.is_file()
     assert json.loads(backup.read_text(encoding="utf-8"))["wechat"]["key"] == "aa" * 32
+
+
+def test_installed_default_config_path_uses_user_dir_and_cwd_fallback(tmp_path, monkeypatch):
+    site_packages = tmp_path / "site-packages"
+    fake_module = site_packages / "im_chatlog" / "config.py"
+    fake_module.parent.mkdir(parents=True)
+    monkeypatch.setattr(config_module, "__file__", str(fake_module))
+    monkeypatch.delenv("IM_CHATLOG_CONFIG", raising=False)
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+
+    expected_user = tmp_path / "home" / ".config" / "im-chatlog" / "config.json"
+    assert config_module.default_config_path() == expected_user
+
+    cwd_config = work / "config.json"
+    cwd_config.write_text("{}", encoding="utf-8")
+    assert config_module.default_config_path() == cwd_config.resolve()
+
+    expected_user.parent.mkdir(parents=True)
+    expected_user.write_text("{}", encoding="utf-8")
+    assert config_module.default_config_path() == expected_user.resolve()

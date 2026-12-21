@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,8 +8,20 @@ version = "0.1.0"
 description = "Instant Messaging Chatlog and Analysis Toolkit (WeChat & QQ NT)"
 readme = "README.md"
 authors = [{ name = "tokisaki" }]
-license = { text = "MIT" }
-requires-python = ">=3.9"
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Communications :: Chat",
+    "Topic :: Security",
+]
 dependencies = [
     "apsw>=3.42.0",
     "zstandard>=0.22.0",
@@ -19,6 +31,11 @@ dependencies = [
     "beautifulsoup4>=4.12.0",
     "json5>=0.9.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Tokisaki-Galaxy/im-chatlog"
+Repository = "https://github.com/Tokisaki-Galaxy/im-chatlog"
+Issues = "https://github.com/Tokisaki-Galaxy/im-chatlog/issues"
 
 [project.optional-dependencies]
 dev = [
