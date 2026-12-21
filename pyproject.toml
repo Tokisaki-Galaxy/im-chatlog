@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77.0"]
+requires = ["setuptools>=80", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "im-chatlog"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Instant Messaging Chatlog and Analysis Toolkit (WeChat & QQ NT)"
 readme = "README.md"
 authors = [{ name = "tokisaki" }]
@@ -53,6 +53,8 @@ chatlog = "im_chatlog.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools_scm]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

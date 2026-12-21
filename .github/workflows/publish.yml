@@ -10,35 +10,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Inject version from tag
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          python -m pip install --upgrade build packaging
-          python - <<'EOF'
-          import os
-          import re
-          from pathlib import Path
-
-          from packaging.version import Version
-
-          version = str(Version(os.environ["TAG"].removeprefix("v")))
-          updates = {
-              Path("pyproject.toml"): (r'(?m)^version = ".*"$', f'version = "{version}"'),
-              Path("src/im_chatlog/__init__.py"): (r'(?m)^__version__ = ".*"$', f'__version__ = "{version}"'),
-          }
-          for path, (pattern, replacement) in updates.items():
-              text, count = re.subn(pattern, replacement, path.read_text(encoding="utf-8"), count=1)
-              if count != 1:
-                  raise SystemExit(f"version line not found in {path}")
-              path.write_text(text, encoding="utf-8")
-          print(f"building version {version}")
-          EOF
       - name: Build distributions
-        run: python -m build
+        run: |
+          python -m pip install --upgrade build
+          python -m build
       - uses: actions/upload-artifact@v4
         with:
           name: dist
