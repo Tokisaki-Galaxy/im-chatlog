@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import os
+import sys
+
 import pytest
 
 from im_chatlog.config import Config
@@ -35,6 +38,36 @@ def test_key_extractor_uses_shared_layout():
     assert key_extractor.PAGE_SIZE == QQNT_LAYOUT.page_size
     assert key_extractor.SALT_SIZE == QQNT_LAYOUT.salt_size
     assert key_extractor.RESERVE == QQNT_LAYOUT.reserve_size
+
+
+def test_wrapper_check_handles_64bit_module_handles():
+    if os.name != "nt":
+        pytest.skip("Windows only")
+    from im_chatlog.qqnt.crypto.key_extractor import is_wrapper_node_loaded
+
+    assert is_wrapper_node_loaded(os.getpid()) is False
+
+
+def test_current_process_modules_can_be_enumerated():
+    if os.name != "nt":
+        pytest.skip("Windows only")
+    from im_chatlog.qqnt.crypto.key_extractor import (
+        PROCESS_QUERY_INFORMATION,
+        PROCESS_VM_READ,
+        _list_module_base_names,
+        kernel32,
+    )
+
+    handle = kernel32.OpenProcess(
+        PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, os.getpid()
+    )
+    assert handle
+    try:
+        names = {name.lower() for name in _list_module_base_names(handle)}
+    finally:
+        kernel32.CloseHandle(handle)
+    assert os.path.basename(sys.executable).lower() in names
+    assert any(name.endswith(".dll") for name in names)
 
 
 def test_discovery_does_not_write_config(tmp_path, monkeypatch, config_file):

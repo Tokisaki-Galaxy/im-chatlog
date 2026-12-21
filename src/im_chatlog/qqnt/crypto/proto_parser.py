@@ -75,6 +75,156 @@ def parse_protobuf_wire(data: bytes) -> List[Tuple[int, int, Any]]:
     return fields
 
 
+def _parse_element_display(data: bytes) -> str:
+    """从单个 MsgContent 元素提取展示文本，语义与完整解析器一致。"""
+    pos = 0
+    end = len(data)
+    type_id = 0
+    text = None
+    filename = ""
+    has_filename = False
+    summary = ""
+    face_index = None
+
+    while pos < end:
+        tag_wire = 0
+        shift = 0
+        while pos < end:
+            byte = data[pos]
+            pos += 1
+            tag_wire |= (byte & 0x7F) << shift
+            if not (byte & 0x80):
+                break
+            shift += 7
+        if pos > end:
+            break
+        tag = tag_wire >> 3
+        wire_type = tag_wire & 0x07
+        if wire_type == WIRE_VARINT:
+            value = 0
+            shift = 0
+            while pos < end:
+                byte = data[pos]
+                pos += 1
+                value |= (byte & 0x7F) << shift
+                if not (byte & 0x80):
+                    break
+                shift += 7
+            if tag == 45002:
+                type_id = value
+            elif tag == 45302:
+                face_index = value
+        elif wire_type == WIRE_LENGTH_DELIMITED:
+            length = 0
+            shift = 0
+            while pos < end:
+                byte = data[pos]
+                pos += 1
+                length |= (byte & 0x7F) << shift
+                if not (byte & 0x80):
+                    break
+                shift += 7
+            if pos + length > end:
+                value = data[pos:]
+                pos = end
+            else:
+                value = data[pos : pos + length]
+                pos += length
+            if tag == 45101:
+                text = value.decode("utf-8", errors="replace")
+            elif tag == 45402:
+                try:
+                    filename = value.decode("utf-8")
+                except UnicodeDecodeError:
+                    filename = ""
+                has_filename = True
+            elif tag == 45815:
+                try:
+                    summary = value.decode("utf-8")
+                except UnicodeDecodeError:
+                    summary = ""
+        elif wire_type == WIRE_64BIT:
+            pos += 8
+        elif wire_type == WIRE_32BIT:
+            pos += 4
+        else:
+            break
+
+    if text is not None:
+        return text
+    if type_id == 2 or filename.lower().endswith((".jpg", ".png", ".gif", ".webp")):
+        if summary:
+            return f"[{summary}]"
+        if filename:
+            return f"[图片: {filename}]"
+        return "[图片]"
+    if type_id == 6 or face_index is not None:
+        return f"[表情{face_index or 0}]"
+    if type_id == 3 or has_filename:
+        return f"[文件: {filename}]"
+    if summary:
+        return f"[{summary}]"
+    return ""
+
+
+def parse_msg_display_text(blob: Optional[bytes]) -> str:
+    """轻量提取 QQ 消息展示文本，避免为检索构造完整元素树。"""
+    if not blob:
+        return ""
+    pos = 0
+    end = len(blob)
+    parts: List[str] = []
+
+    while pos < end:
+        tag_wire = 0
+        shift = 0
+        while pos < end:
+            byte = blob[pos]
+            pos += 1
+            tag_wire |= (byte & 0x7F) << shift
+            if not (byte & 0x80):
+                break
+            shift += 7
+        if pos > end:
+            break
+        tag = tag_wire >> 3
+        wire_type = tag_wire & 0x07
+        if wire_type == WIRE_LENGTH_DELIMITED:
+            length = 0
+            shift = 0
+            while pos < end:
+                byte = blob[pos]
+                pos += 1
+                length |= (byte & 0x7F) << shift
+                if not (byte & 0x80):
+                    break
+                shift += 7
+            if pos + length > end:
+                value = blob[pos:]
+                pos = end
+            else:
+                value = blob[pos : pos + length]
+                pos += length
+            if tag == 40800:
+                part = _parse_element_display(value)
+                if part:
+                    parts.append(part)
+        elif wire_type == WIRE_VARINT:
+            while pos < end:
+                byte = blob[pos]
+                pos += 1
+                if not (byte & 0x80):
+                    break
+        elif wire_type == WIRE_64BIT:
+            pos += 8
+        elif wire_type == WIRE_32BIT:
+            pos += 4
+        else:
+            break
+
+    return "".join(parts).strip()
+
+
 class QQMsgContentParser:
     """QQ NT 40800 消息体解析器"""
 

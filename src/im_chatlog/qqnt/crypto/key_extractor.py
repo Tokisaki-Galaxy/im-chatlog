@@ -51,6 +51,37 @@ class MEMORY_BASIC_INFORMATION(ctypes.Structure):
     ]
 
 
+if os.name == "nt":
+    kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+    kernel32.OpenProcess.restype = wt.HANDLE
+    kernel32.CloseHandle.argtypes = [wt.HANDLE]
+    kernel32.CloseHandle.restype = wt.BOOL
+    kernel32.VirtualQueryEx.argtypes = [
+        wt.HANDLE,
+        ctypes.c_void_p,
+        ctypes.POINTER(MEMORY_BASIC_INFORMATION),
+        ctypes.c_size_t,
+    ]
+    kernel32.VirtualQueryEx.restype = ctypes.c_size_t
+    kernel32.ReadProcessMemory.argtypes = [
+        wt.HANDLE,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+        ctypes.POINTER(ctypes.c_size_t),
+    ]
+    kernel32.ReadProcessMemory.restype = wt.BOOL
+    psapi.EnumProcessModules.argtypes = [
+        wt.HANDLE,
+        ctypes.POINTER(wt.HMODULE),
+        wt.DWORD,
+        ctypes.POINTER(wt.DWORD),
+    ]
+    psapi.EnumProcessModules.restype = wt.BOOL
+    psapi.GetModuleBaseNameW.argtypes = [wt.HANDLE, wt.HMODULE, wt.LPWSTR, wt.DWORD]
+    psapi.GetModuleBaseNameW.restype = wt.DWORD
+
+
 def verify_key_hmac(page1_raw: bytes, enc_key_bytes: bytes) -> bool:
     """验证 32 字节 AES 密钥与 Page 1 存储的 HMAC 校验和是否吻合。
 
@@ -88,6 +119,31 @@ def find_qq_pids() -> List[int]:
     return pids
 
 
+MAX_PROCESS_MODULES = 1024
+
+
+def _list_module_base_names(h_proc) -> List[str]:
+    """返回进程已加载模块的基名，最多枚举 1024 项。"""
+    cb_needed = wt.DWORD()
+    h_mods = (wt.HMODULE * MAX_PROCESS_MODULES)()
+    if not psapi.EnumProcessModules(
+        h_proc, h_mods, ctypes.sizeof(h_mods), ctypes.byref(cb_needed)
+    ):
+        return []
+    mod_count = min(
+        cb_needed.value // ctypes.sizeof(wt.HMODULE),
+        MAX_PROCESS_MODULES,
+    )
+    names: List[str] = []
+    buf = ctypes.create_unicode_buffer(512)
+    for i in range(mod_count):
+        if psapi.GetModuleBaseNameW(
+            h_proc, wt.HMODULE(h_mods[i]), buf, 512
+        ):
+            names.append(buf.value)
+    return names
+
+
 def is_wrapper_node_loaded(pid: int) -> bool:
     """检查指定 PID 进程是否加载了 wrapper.node 模块"""
     _require_windows()
@@ -95,17 +151,7 @@ def is_wrapper_node_loaded(pid: int) -> bool:
     if not h_proc:
         return False
     try:
-        cb_needed = wt.DWORD()
-        h_mods = (wt.HMODULE * 1024)()
-        if not psapi.EnumProcessModules(h_proc, h_mods, ctypes.sizeof(h_mods), ctypes.byref(cb_needed)):
-            return False
-        mod_count = cb_needed.value // ctypes.sizeof(wt.HMODULE)
-        buf = ctypes.create_unicode_buffer(512)
-        for i in range(mod_count):
-            if psapi.GetModuleBaseNameW(h_proc, h_mods[i], buf, 512):
-                if buf.value.lower() == "wrapper.node":
-                    return True
-        return False
+        return any(name.lower() == "wrapper.node" for name in _list_module_base_names(h_proc))
     finally:
         kernel32.CloseHandle(h_proc)
 
@@ -143,7 +189,13 @@ def scan_process_memory_for_keys(pid: int, targets: dict) -> dict:
 
             buf = ctypes.create_string_buffer(size)
             bytes_read = ctypes.c_size_t()
-            if not kernel32.ReadProcessMemory(h_proc, ctypes.c_void_p(base), buf, size, ctypes.byref(bytes_read)):
+            if not kernel32.ReadProcessMemory(
+                h_proc,
+                ctypes.c_void_p(base),
+                ctypes.cast(buf, ctypes.c_void_p),
+                size,
+                ctypes.byref(bytes_read),
+            ):
                 continue
 
             mem_data = buf.raw[: bytes_read.value]
