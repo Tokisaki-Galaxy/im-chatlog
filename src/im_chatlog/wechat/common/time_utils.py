@@ -65,8 +65,8 @@ def format_timestamp(ts: int | float, tz: ZoneInfo = DEFAULT_TZ) -> tuple[dateti
         (datetime_obj, full_time_str, date_str, time_str, weekday_str)
     """
     dt = datetime.datetime.fromtimestamp(ts, tz=tz)
-    full_str = dt.strftime("%Y-%m-%d %H:%M:%S")
-    date_str = dt.strftime("%Y-%m-%d")
-    time_str = dt.strftime("%H:%M:%S")
+    date_str = f"{dt.year:04d}-{dt.month:02d}-{dt.day:02d}"
+    time_str = f"{dt.hour:02d}:{dt.minute:02d}:{dt.second:02d}"
+    full_str = f"{date_str} {time_str}"
     weekday_str = f"星期{WEEKDAYS[dt.weekday()]}"
     return dt, full_str, date_str, time_str, weekday_str

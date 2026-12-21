@@ -7,10 +7,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import hashlib
 import sys
 import xml.etree.ElementTree as ET
+from html import unescape as html_unescape
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -236,6 +238,42 @@ class ChatExportService:
 
         return target_info, all_records
 
+    def _build_search_record(
+        self,
+        entry: tuple,
+        target_wxid: str,
+        display_name: str,
+        contact_map: dict[str, ContactProfile],
+    ) -> dict:
+        loc_id, srv_id, c_time, sender_wxid, m_type, raw_content, parsed_content, type_label = entry
+        if parsed_content is None or type_label is None:
+            type_label, parsed_content = _parse_xml_message(raw_content, m_type)
+            entry[6] = parsed_content
+            entry[7] = type_label
+        if sender_wxid == target_wxid:
+            sender_disp = display_name
+        else:
+            sender_profile = contact_map.get(sender_wxid)
+            sender_disp = sender_profile.display_name if sender_profile else sender_wxid
+        dt, full_time, date_str, time_str, weekday_str = format_timestamp(c_time, tz=self.tz)
+        return {
+            "local_id": loc_id,
+            "server_id": srv_id,
+            "timestamp": c_time,
+            "datetime": dt,
+            "time_str": full_time,
+            "date_str": date_str,
+            "moment_str": time_str,
+            "weekday_str": weekday_str,
+            "sender_wxid": sender_wxid,
+            "sender_name": sender_disp,
+            "is_sender": sender_wxid != target_wxid,
+            "type": m_type,
+            "type_label": type_label,
+            "content": parsed_content,
+            "raw_length": len(parsed_content),
+        }
+
     def search_messages(
         self,
         query: str,
@@ -244,49 +282,171 @@ class ChatExportService:
         limit: int = 50,
         regex: bool = False,
     ) -> list[dict]:
-        """在聊天记录中检索关键词或正则模式
-        返回结构包含命中项及前后上下文窗口
+        """在聊天记录中检索关键词或正则模式。
+
+        搜索路径与导出解耦：按分卷复用连接和页缓存，跨分卷按 local_id 去重，
+        只为命中的消息及其上下文构造完整时间与展示字段。返回结构包含命中项
+        及前后上下文窗口。
         """
         import re
         pattern = re.compile(query, re.IGNORECASE) if regex else None
         q_lower = query.lower()
+        needs_casefold = q_lower != query.upper()
 
-        # 确定检索目标联系人列表
+        # 确定检索目标联系人列表；搜索只需要联系人名称，不加载头像。
         contacts_to_search: list[ContactProfile] = []
         if contact:
-            target_info = self.contact_resolver.find_contact(contact)
+            target_info = self.contact_resolver.find_contact(contact, include_avatars=False)
             contacts_to_search.append(target_info)
         else:
-            for c in self.contact_resolver.get_contact_map().values():
+            contact_map = self.contact_resolver.get_contact_map(include_avatars=False)
+            for c in contact_map.values():
                 if c.is_individual_contact:
                     contacts_to_search.append(c)
+        if not contacts_to_search:
+            return []
 
-        results = []
-        for c_info in contacts_to_search:
-            _, records = self.fetch_messages(c_info.username, reverse=False)
-            if not records:
-                continue
+        contact_map = self.contact_resolver.get_contact_map(include_avatars=False)
+        msg_dbs = self.store.message_shards()
+        if not msg_dbs:
+            raise DatabaseError(
+                f"{self.db_dir / 'message'} 下没有任何 message_N.db 分卷，"
+                "微信 4.x 的在线库应当包含这些分卷"
+            )
+        shard_relatives = [p.relative_to(self.db_dir).as_posix() for p in msg_dbs]
+        self.store.warm(shard_relatives)
 
-            for idx, msg in enumerate(records):
-                text = str(msg.get("content") or "")
-                matched = False
-                if pattern:
-                    matched = bool(pattern.search(text))
-                else:
-                    matched = q_lower in text.lower()
+        results: list[dict] = []
+        shard_states: dict[str, dict[str, Any]] = {}
 
-                if matched:
-                    # 提取上下文
+        with contextlib.ExitStack() as stack:
+
+            def get_shard_state(relative: str) -> dict[str, Any]:
+                state = shard_states.get(relative)
+                if state is not None:
+                    return state
+                conn = stack.enter_context(self.store.connect(relative))
+                tables = {
+                    row[0]
+                    for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+                state = {"conn": conn, "tables": tables, "name_map": None}
+                shard_states[relative] = state
+                return state
+
+            for c_info in contacts_to_search:
+                target_wxid = c_info.username
+                disp_name = c_info.display_name
+                table_name = f"Msg_{hashlib.md5(target_wxid.encode('utf-8')).hexdigest()}"
+
+                # (local_id, server_id, timestamp, sender_wxid, type, raw, parsed, label)
+                # parsed/label 对未命中 XML 消息按需延迟解析，避免为上下文之外的消息
+                # 启动昂贵的 ElementTree。
+                entries: list[list] = []
+                seen_local_ids: set[int] = set()
+
+                for relative in shard_relatives:
+                    try:
+                        state = get_shard_state(relative)
+                        if table_name not in state["tables"]:
+                            continue
+                        conn = state["conn"]
+                        if state["name_map"] is None:
+                            id_to_sender: dict[int, str] = {}
+                            if "Name2Id" in state["tables"]:
+                                for r_id, u_name in conn.execute(
+                                    "SELECT rowid, user_name FROM Name2Id"
+                                ):
+                                    id_to_sender[r_id] = u_name
+                            state["name_map"] = id_to_sender
+
+                        cur = conn.cursor()
+                        cur.execute(
+                            f'SELECT local_id, server_id, local_type, real_sender_id, '
+                            f'create_time, message_content FROM "{table_name}"'
+                        )
+                        rows = cur.fetchall()
+                        id_to_sender = state["name_map"]
+
+                        for loc_id, srv_id, m_type, sender_id, c_time, m_content in rows:
+                            # 历史迁移会在多个分卷留下同一会话的重叠副本。
+                            if loc_id in seen_local_ids:
+                                continue
+                            seen_local_ids.add(loc_id)
+                            content_str = decompress_wcdb_content(m_content)
+                            sender_wxid = id_to_sender.get(sender_id) or target_wxid
+                            raw_text = content_str or ""
+                            if pattern is None and raw_text.lstrip().startswith("<"):
+                                # 字面检索先做无损文本预筛：命中的 XML 才解析核验，
+                                # 其余只保留原文供将来作为上下文时延迟解析。
+                                raw_lower = raw_text.lower() if needs_casefold else raw_text
+                                potential = q_lower in raw_lower
+                                if not potential and "&" in raw_text:
+                                    unescaped = html_unescape(raw_text)
+                                    potential = q_lower in (
+                                        unescaped.lower() if needs_casefold else unescaped
+                                    )
+                                if potential:
+                                    type_label, parsed_content = _parse_xml_message(raw_text, m_type)
+                                else:
+                                    type_label, parsed_content = None, None
+                            elif pattern is None:
+                                # 非 XML 正文的解析结果就是原文，类型标签延迟到构造输出。
+                                type_label, parsed_content = None, raw_text
+                            else:
+                                type_label, parsed_content = _parse_xml_message(raw_text, m_type)
+                            entries.append([
+                                loc_id, srv_id, c_time, sender_wxid,
+                                m_type, raw_text, parsed_content, type_label,
+                            ])
+                    except (apsw.Error, DatabaseError) as e:
+                        print(
+                            f"[警告] 数据库文件读取异常，已跳过: {relative} (错误: {e})",
+                            file=sys.stderr,
+                        )
+                        continue
+
+                if not entries:
+                    continue
+                entries.sort(key=lambda item: (item[2], item[0]))
+                record_cache: dict[int, dict] = {}
+
+                def record_at(idx: int) -> dict:
+                    record = record_cache.get(idx)
+                    if record is None:
+                        record = self._build_search_record(
+                            entries[idx], target_wxid, disp_name, contact_map
+                        )
+                        record_cache[idx] = record
+                    return record
+
+                for idx, entry in enumerate(entries):
+                    parsed_content = entry[6]
+                    if pattern is None:
+                        if parsed_content is None:
+                            # XML 预筛未发现查询词，不可能命中。
+                            matched = False
+                        else:
+                            text = str(parsed_content)
+                            matched = q_lower in (text.lower() if needs_casefold else text)
+                    else:
+                        if parsed_content is None:
+                            label, parsed_content = _parse_xml_message(entry[5], entry[4])
+                            entry[6] = parsed_content
+                            entry[7] = label
+                        matched = bool(pattern.search(str(parsed_content or "")))
+                    if not matched:
+                        continue
                     c_start = max(0, idx - context)
-                    c_end = min(len(records), idx + context + 1)
-                    ctx_msgs = records[c_start:c_end]
-
+                    c_end = min(len(entries), idx + context + 1)
                     results.append({
-                        "contact_username": c_info.username,
-                        "contact_display_name": c_info.display_name,
-                        "match_message": msg,
+                        "contact_username": target_wxid,
+                        "contact_display_name": disp_name,
+                        "match_message": record_at(idx),
                         "match_index": idx,
-                        "context_messages": ctx_msgs,
+                        "context_messages": [record_at(i) for i in range(c_start, c_end)],
                     })
                     if len(results) >= limit:
                         return results

@@ -62,18 +62,35 @@ class ContactResolver:
         self._contacts_by_username: dict[str, ContactProfile] = {}
         self._avatars_by_username: dict[str, str] = {}
         self._loaded = False
+        self._avatars_loaded = False
 
-    def load(self, force_reload: bool = False) -> None:
-        """加载通讯录与本地头像缓存"""
-        if self._loaded and not force_reload:
-            return
+    def load(self, force_reload: bool = False, include_avatars: bool = True) -> None:
+        """加载通讯录与本地头像缓存。
 
-        self._load_avatars()
-        self._load_contacts()
-        self._loaded = True
+        只需检索昵称与备注时可以传 ``include_avatars=False``，跳过整库头像
+        读取和 Base64 编码；之后调用 :meth:`get_avatar` 仍会按需补载头像。
+        """
+        if force_reload:
+            self._loaded = False
+            self._avatars_loaded = False
+            self._contacts_by_username.clear()
+            self._avatars_by_username.clear()
+
+        if include_avatars and not self._avatars_loaded:
+            self._load_avatars()
+            self._avatars_loaded = True
+            for username, avatar in self._avatars_by_username.items():
+                profile = self._contacts_by_username.get(username)
+                if profile is not None:
+                    profile.avatar_base64 = avatar
+
+        if not self._loaded:
+            self._load_contacts()
+            self._loaded = True
 
     def _load_avatars(self) -> None:
         """从 head_image.db 提取联系人头像并转为 Base64"""
+        self._avatars_by_username.clear()
         if not (self.db_dir / "head_image" / "head_image.db").is_file():
             return
 
@@ -87,6 +104,7 @@ class ContactResolver:
 
     def _load_contacts(self) -> None:
         """从 contact.db 加载联系人档案"""
+        self._contacts_by_username.clear()
         if not (self.db_dir / "contact" / "contact.db").is_file():
             return
 
@@ -111,23 +129,23 @@ class ContactResolver:
                 )
                 self._contacts_by_username[u_str] = profile
 
-    def get_contact_map(self) -> dict[str, ContactProfile]:
+    def get_contact_map(self, include_avatars: bool = True) -> dict[str, ContactProfile]:
         """获取所有以 username 为 key 的联系人映射字典"""
-        self.load()
+        self.load(include_avatars=include_avatars)
         return self._contacts_by_username
 
     def get_avatar(self, username: str) -> str | None:
         """获取指定微信号的 Base64 头像"""
-        self.load()
+        self.load(include_avatars=True)
         return self._avatars_by_username.get(username)
 
-    def find_contact(self, target: str) -> ContactProfile:
+    def find_contact(self, target: str, include_avatars: bool = True) -> ContactProfile:
         """三层瀑布查找联系人:
         1. 优先精确匹配 username / remark / alias
         2. 其次精确匹配 nick_name
         3. 最后子串模糊包含匹配 (remark / nick_name / alias)
         """
-        self.load()
+        self.load(include_avatars=include_avatars)
         target_clean = target.strip().lower()
 
         profiles = list(self._contacts_by_username.values())

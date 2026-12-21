@@ -116,6 +116,78 @@ def test_search_and_rank(wechat_live):
     assert ranking[0]["total_messages"] == 6
 
 
+def test_search_regex_and_context(wechat_live):
+    service = ChatExportService()
+    hits = service.search_messages(r"hello-[35]", contact="Alice", context=1, regex=True)
+    assert [hit["match_message"]["content"] for hit in hits] == ["hello-3", "hello-5"]
+    assert [msg["content"] for msg in hits[0]["context_messages"]] == [
+        "hello-2", "hello-3", "hello-4",
+    ]
+    assert hits[1]["match_index"] == 4
+
+
+def test_search_deduplicates_overlapping_shards_and_skips_avatars(
+    wechat_live, tmp_path, monkeypatch
+):
+    db_dir, table = wechat_live
+    statements = [
+        (
+            f"CREATE TABLE {table}(local_id INTEGER PRIMARY KEY, server_id INTEGER, "
+            "local_type INTEGER, real_sender_id INTEGER, create_time INTEGER, message_content TEXT)"
+        ),
+        f"INSERT INTO {table} VALUES (3, 3, 1, 1, {BASE_TIME + 180}, 'hello-3')",
+    ]
+    plain = build_sqlite(tmp_path / "shard0_plain.db", statements)
+    key = bytes.fromhex(Config().section("wechat")["key"])
+    encrypt_database(plain, db_dir / "message" / "message_0.db", WECHAT_LAYOUT, key)
+
+    store = WeChatStore.from_config()
+    service = ChatExportService(store=store)
+    avatar_calls = []
+    monkeypatch.setattr(
+        service.contact_resolver,
+        "_load_avatars",
+        lambda: avatar_calls.append("called"),
+    )
+    hits = service.search_messages("hello-3", contact="Alice", context=1)
+    assert len(hits) == 1
+    assert hits[0]["match_message"]["content"] == "hello-3"
+    assert [msg["content"] for msg in hits[0]["context_messages"]] == [
+        "hello-2", "hello-3", "hello-4",
+    ]
+    assert avatar_calls == []
+
+
+def test_search_finds_xml_content_before_lazy_parse(wechat_live, tmp_path):
+    db_dir, _table = wechat_live
+    bob_table = f"Msg_{_md5('wxid_bob')}"
+    xml_text = (
+        "<msg><appmsg><title>合同已签署</title><des>请查收</des>"
+        "<type>5</type></appmsg></msg>"
+    )
+    entity_text = (
+        "<msg><appmsg><title>&#x5408;&#x540c;副本</title>"
+        "<type>5</type></appmsg></msg>"
+    )
+    statements = [
+        (
+            f"CREATE TABLE {bob_table}(local_id INTEGER PRIMARY KEY, server_id INTEGER, "
+            "local_type INTEGER, real_sender_id INTEGER, create_time INTEGER, message_content TEXT)"
+        ),
+        f"INSERT INTO {bob_table} VALUES (1, 1, 49, 1, {BASE_TIME + 60}, '{xml_text}')",
+        f"INSERT INTO {bob_table} VALUES (2, 2, 49, 1, {BASE_TIME + 120}, '{entity_text}')",
+    ]
+    plain = build_sqlite(tmp_path / "bob_plain.db", statements)
+    key = bytes.fromhex(Config().section("wechat")["key"])
+    encrypt_database(plain, db_dir / "message" / "message_2.db", WECHAT_LAYOUT, key)
+
+    service = ChatExportService()
+    hits = service.search_messages("合同", contact="Bob")
+    assert [hit["match_message"]["local_id"] for hit in hits] == [1, 2]
+    assert hits[0]["match_message"]["type_label"] == "链接分享"
+    assert "合同已签署" in hits[0]["match_message"]["content"]
+
+
 def test_missing_key_is_reported(config_file, tmp_path, monkeypatch):
     monkeypatch.delenv("WECHAT_DB_KEY", raising=False)
     monkeypatch.delenv("WECHAT_DB_DIR", raising=False)
