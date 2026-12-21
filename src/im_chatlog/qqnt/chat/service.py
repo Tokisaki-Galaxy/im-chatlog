@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 from ..common.config import MESSAGE_DB
 from ..common.contact_resolver import QQContactResolver
 from ..common.time_utils import format_timestamp
-from ..crypto.proto_parser import QQMsgContentParser
+from ..crypto.proto_parser import QQMsgContentParser, parse_msg_display_text
 from ..db import QQStore
 
 
@@ -127,51 +127,64 @@ class QQChatService:
         context_window: int = 2,
         max_results: int = 50
     ) -> List[Dict[str, Any]]:
-        """全文检索私聊消息并附带上下文"""
+        """全文检索私聊消息并附带上下文。
+
+        使用游标流式扫描，命中达到上限后只需多读一个上下文窗口即停止；
+        未命中的消息只做轻量文本提取，完整消息对象和联系人名称仅在构造
+        命中及上下文时解析。
+        """
+        if max_results <= 0:
+            return []
+        sql = """
+            SELECT "40001", "40050", "40013", "40030", "40033", "40011", "40800"
+            FROM c2c_msg_table
+        """
+        params: tuple = ()
+        if peer_uin:
+            sql += ' WHERE "40030" = ?'
+            params = (peer_uin,)
+        sql += ' ORDER BY "40050" ASC, "40001" ASC'
+
         with self.store.connect_messages() as conn:
             cur = conn.cursor()
-            if peer_uin:
-                sql = """
-                SELECT "40001", "40050", "40013", "40030", "40033", "40011", "40800"
-                FROM c2c_msg_table
-                WHERE "40030" = ?
-                ORDER BY "40050" ASC, "40001" ASC
-                """
-                cur.execute(sql, (peer_uin,))
-            else:
-                sql = """
-                SELECT "40001", "40050", "40013", "40030", "40033", "40011", "40800"
-                FROM c2c_msg_table
-                ORDER BY "40050" ASC, "40001" ASC
-                """
-                cur.execute(sql)
+            cur.execute(sql, params)
 
-            # 流式过滤与匹配
-            all_rows = cur.fetchall()
-            matched_indices = []
+            rows_buffer: List[tuple] = []
+            matched_indices: List[int] = []
             parsed_cache: Dict[int, C2CMessage] = {}
-
             q_lower = query.lower()
+            needs_casefold = q_lower != query.upper()
+            stop_after: Optional[int] = None
+            idx = 0
 
-            for idx, r in enumerate(all_rows):
-                msg = self._row_to_message(r)
-                parsed_cache[idx] = msg
-                if q_lower in msg.display_text.lower():
+            for row in cur:
+                rows_buffer.append(row)
+                display_text = parse_msg_display_text(row[6])
+                haystack = display_text.lower() if needs_casefold else display_text
+                if q_lower in haystack:
                     matched_indices.append(idx)
                     if len(matched_indices) >= max_results:
-                        break
+                        stop_after = idx + context_window
+                if stop_after is not None and idx >= stop_after:
+                    break
+                idx += 1
 
             results = []
             for m_idx in matched_indices:
-                target_msg = parsed_cache[m_idx]
+                target_msg = parsed_cache.get(m_idx)
+                if target_msg is None:
+                    target_msg = self._row_to_message(rows_buffer[m_idx])
+                    parsed_cache[m_idx] = target_msg
                 ctx_start = max(0, m_idx - context_window)
-                ctx_end = min(len(all_rows), m_idx + context_window + 1)
+                ctx_end = min(len(rows_buffer), m_idx + context_window + 1)
 
                 context_msgs = []
                 for i in range(ctx_start, ctx_end):
-                    if i not in parsed_cache:
-                        parsed_cache[i] = self._row_to_message(all_rows[i])
-                    context_msgs.append(parsed_cache[i])
+                    msg = parsed_cache.get(i)
+                    if msg is None:
+                        msg = self._row_to_message(rows_buffer[i])
+                        parsed_cache[i] = msg
+                    context_msgs.append(msg)
 
                 results.append({
                     "target": target_msg,

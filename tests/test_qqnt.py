@@ -155,6 +155,54 @@ def test_chat_service(qq_live):
     assert len(hits) == 1
 
 
+def test_search_streams_with_limited_context(qq_live):
+    from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
+
+    store = QQStore.from_config()
+    resolver = QQContactResolver(store)
+    service = QQChatService(store, resolver)
+    no_hits = service.search_messages("不存在的词", peer_uin=PEER_UIN)
+    assert no_hits == []
+    assert resolver._loaded is False
+
+    hits = service.search_messages(
+        "起床了", peer_uin=PEER_UIN, context_window=1, max_results=1
+    )
+    assert len(hits) == 1
+    assert hits[0]["target"].display_text == "起床了"
+    assert [msg.display_text for msg in hits[0]["context"]] == [
+        "早上好", "起床了", "今天很热",
+    ]
+    assert service.search_messages("起床了", max_results=0) == []
+
+
+def test_lightweight_display_parser_matches_full_parser():
+    from im_chatlog.qqnt.crypto.proto_parser import QQMsgContentParser, parse_msg_display_text
+
+    def element(*fields):
+        return _field(40800, 2, b"".join(fields))
+
+    blobs = [
+        qq_text_blob("很热"),
+        element(
+            _field(45002, 0, b"\x02"),
+            _field(45402, 2, b"pic.png"),
+            _field(45815, 2, "[动画表情]".encode("utf-8")),
+        ),
+        element(
+            _field(45002, 0, b"\x06"),
+            _field(45302, 0, b"\x05"),
+        ),
+        element(
+            _field(45002, 0, b"\x03"),
+            _field(45402, 2, b"report.pdf"),
+        ),
+    ]
+    for blob in blobs:
+        assert parse_msg_display_text(blob) == QQMsgContentParser.parse_msg_blob(blob)["display_text"]
+    assert parse_msg_display_text(None) == ""
+
+
 def test_config_key_is_bound_to_salt(qq_live):
     manager = QQConfigManager()
     assert manager.get_key(MESSAGE_DB) is not None

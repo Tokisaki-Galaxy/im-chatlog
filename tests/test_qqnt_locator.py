@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from im_chatlog.config import Config
@@ -35,6 +37,14 @@ def test_key_extractor_uses_shared_layout():
     assert key_extractor.PAGE_SIZE == QQNT_LAYOUT.page_size
     assert key_extractor.SALT_SIZE == QQNT_LAYOUT.salt_size
     assert key_extractor.RESERVE == QQNT_LAYOUT.reserve_size
+
+
+def test_wrapper_check_handles_64bit_module_handles():
+    if os.name != "nt":
+        pytest.skip("Windows only")
+    from im_chatlog.qqnt.crypto.key_extractor import is_wrapper_node_loaded
+
+    assert is_wrapper_node_loaded(os.getpid()) in (True, False)
 
 
 def test_discovery_does_not_write_config(tmp_path, monkeypatch, config_file):

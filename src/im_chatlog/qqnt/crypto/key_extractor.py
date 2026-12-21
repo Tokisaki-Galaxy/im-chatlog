@@ -102,7 +102,9 @@ def is_wrapper_node_loaded(pid: int) -> bool:
         mod_count = cb_needed.value // ctypes.sizeof(wt.HMODULE)
         buf = ctypes.create_unicode_buffer(512)
         for i in range(mod_count):
-            if psapi.GetModuleBaseNameW(h_proc, h_mods[i], buf, 512):
+            if psapi.GetModuleBaseNameW(
+                h_proc, ctypes.c_void_p(h_mods[i]), buf, 512
+            ):
                 if buf.value.lower() == "wrapper.node":
                     return True
         return False
