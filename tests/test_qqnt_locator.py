@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
@@ -44,7 +45,29 @@ def test_wrapper_check_handles_64bit_module_handles():
         pytest.skip("Windows only")
     from im_chatlog.qqnt.crypto.key_extractor import is_wrapper_node_loaded
 
-    assert is_wrapper_node_loaded(os.getpid()) in (True, False)
+    assert is_wrapper_node_loaded(os.getpid()) is False
+
+
+def test_current_process_modules_can_be_enumerated():
+    if os.name != "nt":
+        pytest.skip("Windows only")
+    from im_chatlog.qqnt.crypto.key_extractor import (
+        PROCESS_QUERY_INFORMATION,
+        PROCESS_VM_READ,
+        _list_module_base_names,
+        kernel32,
+    )
+
+    handle = kernel32.OpenProcess(
+        PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, os.getpid()
+    )
+    assert handle
+    try:
+        names = {name.lower() for name in _list_module_base_names(handle)}
+    finally:
+        kernel32.CloseHandle(handle)
+    assert os.path.basename(sys.executable).lower() in names
+    assert any(name.endswith(".dll") for name in names)
 
 
 def test_discovery_does_not_write_config(tmp_path, monkeypatch, config_file):

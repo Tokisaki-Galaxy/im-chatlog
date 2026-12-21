@@ -173,7 +173,27 @@ def test_search_streams_with_limited_context(qq_live):
     assert [msg.display_text for msg in hits[0]["context"]] == [
         "早上好", "起床了", "今天很热",
     ]
+    assert all(msg.time_str for msg in hits[0]["context"])
     assert service.search_messages("起床了", max_results=0) == []
+
+
+def test_search_does_not_overcollect_dense_hits(tmp_path, qqnt_key, config_file):
+    rows = [
+        (0, PEER_UIN, BASE_TIME + 60, "命中一"),
+        (1, MY_UIN, BASE_TIME + 120, "命中二"),
+        (0, PEER_UIN, BASE_TIME + 180, "命中三"),
+    ]
+    _build_qq_db(tmp_path, qqnt_key, config_file, rows)
+    from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
+
+    store = QQStore.from_config()
+    service = QQChatService(store, QQContactResolver(store))
+    hits = service.search_messages(
+        "命中", peer_uin=PEER_UIN, context_window=1, max_results=1
+    )
+    assert len(hits) == 1
+    assert hits[0]["target"].display_text == "命中一"
+    assert [msg.display_text for msg in hits[0]["context"]] == ["命中一", "命中二"]
 
 
 def test_lightweight_display_parser_matches_full_parser():
@@ -197,9 +217,40 @@ def test_lightweight_display_parser_matches_full_parser():
             _field(45002, 0, b"\x03"),
             _field(45402, 2, b"report.pdf"),
         ),
+        element(_field(45002, 0, b"\x03")),
+        element(
+            _field(45002, 0, b"\x03"),
+            _field(45402, 2, b"\xff"),
+        ),
+        element(
+            _field(45002, 0, b"\x02"),
+            _field(45402, 2, b"\xff"),
+        ),
+        element(
+            _field(45002, 0, b"\x02"),
+            _field(45402, 2, b"pic.png"),
+            _field(45815, 2, b"\xff"),
+        ),
+        element(
+            _field(45002, 0, b"\x01"),
+            _field(45101, 2, b"\xff"),
+        ),
     ]
-    for blob in blobs:
-        assert parse_msg_display_text(blob) == QQMsgContentParser.parse_msg_blob(blob)["display_text"]
+    expected = [
+        "很热",
+        "[[动画表情]]",
+        "[表情5]",
+        "[文件: report.pdf]",
+        "[文件: ]",
+        "[文件: ]",
+        "[图片]",
+        "[图片: pic.png]",
+        "�",
+    ]
+    for blob, display in zip(blobs, expected):
+        full = QQMsgContentParser.parse_msg_blob(blob)["display_text"]
+        assert full == display
+        assert parse_msg_display_text(blob) == full
     assert parse_msg_display_text(None) == ""
 
 

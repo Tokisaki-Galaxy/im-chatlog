@@ -161,9 +161,9 @@ class QQChatService:
                 rows_buffer.append(row)
                 display_text = parse_msg_display_text(row[6])
                 haystack = display_text.lower() if needs_casefold else display_text
-                if q_lower in haystack:
+                if q_lower in haystack and len(matched_indices) < max_results:
                     matched_indices.append(idx)
-                    if len(matched_indices) >= max_results:
+                    if len(matched_indices) == max_results:
                         stop_after = idx + context_window
                 if stop_after is not None and idx >= stop_after:
                     break

@@ -12,7 +12,6 @@ import datetime
 import hashlib
 import sys
 import xml.etree.ElementTree as ET
-from html import unescape as html_unescape
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -103,6 +102,22 @@ def _parse_xml_message(raw_text: str, msg_type: int) -> tuple[str, str]:
     return TYPE_MAP.get(msg_type, f"未知类型({msg_type})"), raw_text
 
 
+def _message_identity(
+    loc_id: int,
+    srv_id: int,
+    m_type: int,
+    sender_id: int,
+    c_time: int,
+    raw_content: bytes | str | None,
+) -> tuple:
+    """区分真实消息与跨分卷迁移副本，避免仅凭 local_id 误删不同消息。"""
+    raw = raw_content or b""
+    if isinstance(raw, str):
+        raw = raw.encode("utf-8")
+    digest = hashlib.blake2b(raw, digest_size=16).digest()
+    return loc_id, srv_id, m_type, sender_id, c_time, digest
+
+
 @dataclass
 class ChatExportResult:
     """聊天记录导出结果"""
@@ -170,6 +185,7 @@ class ChatExportService:
         self.store.warm(shard_relatives)
 
         all_records = []
+        seen_messages: set[tuple] = set()
         name_map = self.contact_resolver.get_contact_map()
 
         for relative in shard_relatives:
@@ -196,6 +212,12 @@ class ChatExportService:
                     rows = cur.fetchall()
 
                     for loc_id, srv_id, m_type, sender_id, c_time, m_content in rows:
+                        identity = _message_identity(
+                            loc_id, srv_id, m_type, sender_id, c_time, m_content
+                        )
+                        if identity in seen_messages:
+                            continue
+                        seen_messages.add(identity)
                         content_str = decompress_wcdb_content(m_content)
                         sender_wxid = id_to_sender.get(sender_id, "")
                         if not sender_wxid:
@@ -284,9 +306,9 @@ class ChatExportService:
     ) -> list[dict]:
         """在聊天记录中检索关键词或正则模式。
 
-        搜索路径与导出解耦：按分卷复用连接和页缓存，跨分卷按 local_id 去重，
-        只为命中的消息及其上下文构造完整时间与展示字段。返回结构包含命中项
-        及前后上下文窗口。
+        搜索路径与导出解耦：按分卷复用连接和页缓存，按完整消息指纹合并完全
+        一致的跨分卷迁移副本，只为命中的消息及其上下文构造完整时间与展示
+        字段。返回结构包含命中项及前后上下文窗口。
         """
         import re
         pattern = re.compile(query, re.IGNORECASE) if regex else None
@@ -345,7 +367,7 @@ class ChatExportService:
                 # parsed/label 对未命中 XML 消息按需延迟解析，避免为上下文之外的消息
                 # 启动昂贵的 ElementTree。
                 entries: list[list] = []
-                seen_local_ids: set[int] = set()
+                seen_messages: set[tuple] = set()
 
                 for relative in shard_relatives:
                     try:
@@ -371,32 +393,21 @@ class ChatExportService:
                         id_to_sender = state["name_map"]
 
                         for loc_id, srv_id, m_type, sender_id, c_time, m_content in rows:
-                            # 历史迁移会在多个分卷留下同一会话的重叠副本。
-                            if loc_id in seen_local_ids:
+                            # 历史迁移会在多个分卷留下完全相同的会话副本。
+                            identity = _message_identity(
+                                loc_id, srv_id, m_type, sender_id, c_time, m_content
+                            )
+                            if identity in seen_messages:
                                 continue
-                            seen_local_ids.add(loc_id)
+                            seen_messages.add(identity)
                             content_str = decompress_wcdb_content(m_content)
                             sender_wxid = id_to_sender.get(sender_id) or target_wxid
                             raw_text = content_str or ""
-                            if pattern is None and raw_text.lstrip().startswith("<"):
-                                # 字面检索先做无损文本预筛：命中的 XML 才解析核验，
-                                # 其余只保留原文供将来作为上下文时延迟解析。
-                                raw_lower = raw_text.lower() if needs_casefold else raw_text
-                                potential = q_lower in raw_lower
-                                if not potential and "&" in raw_text:
-                                    unescaped = html_unescape(raw_text)
-                                    potential = q_lower in (
-                                        unescaped.lower() if needs_casefold else unescaped
-                                    )
-                                if potential:
-                                    type_label, parsed_content = _parse_xml_message(raw_text, m_type)
-                                else:
-                                    type_label, parsed_content = None, None
-                            elif pattern is None:
+                            if raw_text.lstrip().startswith("<"):
+                                type_label, parsed_content = _parse_xml_message(raw_text, m_type)
+                            else:
                                 # 非 XML 正文的解析结果就是原文，类型标签延迟到构造输出。
                                 type_label, parsed_content = None, raw_text
-                            else:
-                                type_label, parsed_content = _parse_xml_message(raw_text, m_type)
                             entries.append([
                                 loc_id, srv_id, c_time, sender_wxid,
                                 m_type, raw_text, parsed_content, type_label,
@@ -424,19 +435,15 @@ class ChatExportService:
 
                 for idx, entry in enumerate(entries):
                     parsed_content = entry[6]
+                    if parsed_content is None:
+                        label, parsed_content = _parse_xml_message(entry[5], entry[4])
+                        entry[6] = parsed_content
+                        entry[7] = label
+                    text = str(parsed_content)
                     if pattern is None:
-                        if parsed_content is None:
-                            # XML 预筛未发现查询词，不可能命中。
-                            matched = False
-                        else:
-                            text = str(parsed_content)
-                            matched = q_lower in (text.lower() if needs_casefold else text)
+                        matched = q_lower in (text.lower() if needs_casefold else text)
                     else:
-                        if parsed_content is None:
-                            label, parsed_content = _parse_xml_message(entry[5], entry[4])
-                            entry[6] = parsed_content
-                            entry[7] = label
-                        matched = bool(pattern.search(str(parsed_content or "")))
+                        matched = bool(pattern.search(text))
                     if not matched:
                         continue
                     c_start = max(0, idx - context)

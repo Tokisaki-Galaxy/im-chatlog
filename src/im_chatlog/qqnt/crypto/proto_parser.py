@@ -133,10 +133,16 @@ def _parse_element_display(data: bytes) -> str:
             if tag == 45101:
                 text = value.decode("utf-8", errors="replace")
             elif tag == 45402:
-                filename = value.decode("utf-8", errors="replace")
+                try:
+                    filename = value.decode("utf-8")
+                except UnicodeDecodeError:
+                    filename = ""
                 has_filename = True
             elif tag == 45815:
-                summary = value.decode("utf-8", errors="replace")
+                try:
+                    summary = value.decode("utf-8")
+                except UnicodeDecodeError:
+                    summary = ""
         elif wire_type == WIRE_64BIT:
             pos += 8
         elif wire_type == WIRE_32BIT:
@@ -155,7 +161,7 @@ def _parse_element_display(data: bytes) -> str:
     if type_id == 6 or face_index is not None:
         return f"[表情{face_index or 0}]"
     if type_id == 3 or has_filename:
-        return f"[文件: {filename or '未知文件'}]"
+        return f"[文件: {filename}]"
     if summary:
         return f"[{summary}]"
     return ""
