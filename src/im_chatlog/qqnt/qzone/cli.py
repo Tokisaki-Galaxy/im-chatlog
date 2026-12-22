@@ -100,7 +100,7 @@ def _handle_login(args: argparse.Namespace) -> None:
     else:
         from .login import login_with_qr
 
-        session = login_with_qr(session_file=session_file, quiet=False)
+        session = login_with_qr(session_path=session_file, quiet=False)
     saved_path = save_session(session, session_file)
     result = {
         "ok": True,
