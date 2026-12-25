@@ -32,13 +32,23 @@ def parse_date_boundary(
 
     s = date_str.strip().replace("/", "-").replace(".", "")
     dt = None
+    has_explicit_time = False
 
-    for fmt in ("%Y-%m-%d", "%Y%m%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+    # 带具体时间的输入保留用户给出的时刻，仅日期输入才补齐为整天边界。
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
         try:
             dt = datetime.datetime.strptime(s, fmt)
+            has_explicit_time = True
             break
         except ValueError:
             pass
+    if dt is None:
+        for fmt in ("%Y-%m-%d", "%Y%m%d"):
+            try:
+                dt = datetime.datetime.strptime(s, fmt)
+                break
+            except ValueError:
+                pass
 
     if dt is None:
         for fmt in ("%m-%d", "%m%d"):
@@ -52,6 +62,8 @@ def parse_date_boundary(
     if dt is None:
         raise ValueError(f"无法解析日期格式: '{date_str}' (支持 YYYY-MM-DD, MMDD 等)")
 
+    if has_explicit_time:
+        return dt.replace(tzinfo=tz)
     if is_end:
         return datetime.datetime(dt.year, dt.month, dt.day, 23, 59, 59, tzinfo=tz)
     else:
