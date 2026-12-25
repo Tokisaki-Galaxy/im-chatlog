@@ -39,6 +39,12 @@ OPENCODE_CASES = [
     ["search", "-q", "hello", "--json"],
 ]
 
+MERGED_CASES = [
+    ["export", "-c", "Alice", "--json"],
+    ["export", "-t", "Alice", "--format", "jsonl", "--json"],
+    ["export", "--qq", "PeerNick", "--wechat", "wxid_alice", "--json"],
+]
+
 
 @pytest.mark.parametrize("argv", WECHAT_CASES)
 def test_every_wechat_subcommand_accepts_json(argv):
@@ -64,6 +70,14 @@ def test_every_opencode_subcommand_accepts_json(argv):
     assert args.json is True
 
 
+@pytest.mark.parametrize("argv", MERGED_CASES)
+def test_every_merged_subcommand_accepts_json(argv):
+    from im_chatlog.merged.cli import build_parser
+
+    args = build_parser().parse_args(argv)
+    assert args.json is True
+
+
 def test_root_cli_help(capsys):
     from im_chatlog.cli import main
 
@@ -73,6 +87,7 @@ def test_root_cli_help(capsys):
     assert "chatlog wechat" in output
     assert "chatlog qqnt" in output
     assert "chatlog opencode" in output
+    assert "chatlog merged" in output
 
 
 def test_root_cli_rejects_unknown_target(capsys):
@@ -84,7 +99,7 @@ def test_root_cli_rejects_unknown_target(capsys):
     assert "未知目标" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("target", ["wechat", "qqnt", "opencode"])
+@pytest.mark.parametrize("target", ["wechat", "qqnt", "opencode", "merged"])
 def test_target_help_uses_unified_command_name(target, capsys):
     from im_chatlog.cli import main
 
