@@ -11,6 +11,7 @@ description: 查询、检索、导出与分析微信、QQ 聊天记录、微信�
 
 - 微信：`chatlog wechat`
 - QQ：`chatlog qqnt`
+- 跨平台合并导出：`chatlog merged`
 - OpenCode 会话：`chatlog opencode`
 
 ## 常用
@@ -38,6 +39,9 @@ chatlog qqnt qzone status --json
 chatlog opencode sessions -n 20 --json
 chatlog opencode recent -s "<会话ID前缀或标题>" -n 30 --json
 chatlog opencode search -q "<关键词>" -C 2 --json
+
+chatlog merged export -c "<联系人>" -s "<起始时间>" -u "<截止时间>" -o <文件> --json
+chatlog merged export --qq "<QQ号或备注>" --wechat "<微信备注或昵称>" --format csv --json
 ```
 
 ## 规则
@@ -48,5 +52,6 @@ chatlog opencode search -q "<关键词>" -C 2 --json
 - 微信长文本解压与会话清洗复用 `im_chatlog` 模块。
 - 朋友圈 `sns --json` 返回作者、正文、媒体、点赞与评论，`--download-media` 会补充媒体本地路径。
 - QQ 空间需要先登录：`chatlog qqnt qzone login --cookie "..."` 或 `chatlog qqnt qzone login --qr`，登录态保存在本地且不要提交到仓库。`qzone --json` 返回动态、转发、媒体与评论；加 `--with-likes` 会补全点赞名单、点赞数和浏览数，`like_complete` 标记点赞名单是否完整；媒体下载加 `--download-media`。
+- 合并导出 `merged export` 的 `-c` 同时解析两侧；可用 `--qq`、`--wechat` 分别覆盖，只指定一侧时只导出该平台。时间支持 `-s/--since/--start`、`-u/-e/--until/--end`，精确到秒。`--json` 只输出摘要，消息写入 `-o` 文件；格式支持 `csv` 与 `jsonl`。
 - OpenCode 会话默认读取本地 `opencode.db`，自定义路径用 `chatlog opencode --db <路径> sessions --json`。
 - 完整参数见 `Z:\Code\GitHub\im-chatlog\README.md`。

@@ -44,6 +44,7 @@ im-chatlog/
 │   │   └── database.py  # 只读连接与库状态
 │   ├── wechat/          # 微信取证与分析模块
 │   ├── qqnt/            # QQ NT 取证与分析模块
+│   ├── merged/          # QQ 与微信跨平台合并导出
 │   └── opencode/        # OpenCode V2 会话只读检索
 ├── tests/               # 合成加密库测试
 ├── pyproject.toml
@@ -156,6 +157,23 @@ chatlog qqnt qzone --all --limit 100 --json
 评论默认从列表和详情接口解析。需要点赞名单、点赞数和浏览数时加 `--with-likes`，会逐条调用统计接口补全。点赞列表为接口实际返回的部分时，`like_complete` 会标记为 `false`。旧列表接口被限流时会自动切换到 `feeds3_html_more` 动态流，占位正文会尝试通过详情接口补全。
 
 该模块的请求与解析逻辑参考并适配了 MIT 协议的 `Maizone` 与 `qq_zone_api` 项目，详见 `THIRD_PARTY_NOTICES.md`。
+
+## 跨平台合并导出
+
+命令入口为 `chatlog merged`，把同一联系人在 QQ 与微信的私聊按时间线合并导出：
+
+```bash
+chatlog merged export -c "张三" -s "2026-12-23 00:03:32" -u "2026-12-26 00:03:32" -o exports/merged.csv
+chatlog merged export --qq "张三" --wechat "wxid_xxx" -s 2026-12-23 -u 2026-12-26 --json
+chatlog merged export --wechat "张三" --format jsonl -o exports/wechat.jsonl
+```
+
+- `-c/--contact` 同时用于 QQ 与微信；`--qq` 与 `--wechat` 分别覆盖对应平台，只指定一侧时仅导出该平台。
+- 时间参数沿用 `wechat` 的别名与格式：`-s/--since/--start`、`-u/-e/--until/--end`，日期可只写到天，也可精确到秒；范围闭区间。
+- `--format` 支持 `csv`（默认，UTF-8 BOM，列：序号、时间、平台、发送者、是否本人、消息类型、消息内容）与 `jsonl`。
+- `--json` 输出导出摘要，包含联系信息、时间范围、各平台条数和输出路径；文件内容仍写入 `-o` 指定文件。
+- `-d/--db-dir/--wechat-db-dir` 可覆盖微信在线库目录；QQ 沿用配置中的账号与密钥。
+- 微信图片、表情等媒体消息统一为 `[图片]`、`[表情]` 等占位，QQ 保留原有显示文本；系统消息标记为“系统”。
 
 ## OpenCode V2 CLI
 

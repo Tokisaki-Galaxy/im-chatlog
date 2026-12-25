@@ -120,6 +120,32 @@ class QQChatService:
             messages = [self._row_to_message(r) for r in reversed(rows)]
             return messages
 
+    def get_messages(
+        self,
+        peer_uin: int,
+        since_ts: Optional[int] = None,
+        until_ts: Optional[int] = None,
+    ) -> List[C2CMessage]:
+        """按时间正序获取指定 peer 的全部或时间窗口内私聊记录。"""
+        clauses = ['"40030" = ?']
+        params: List[Any] = [peer_uin]
+        if since_ts is not None:
+            clauses.append('"40050" >= ?')
+            params.append(int(since_ts))
+        if until_ts is not None:
+            clauses.append('"40050" <= ?')
+            params.append(int(until_ts))
+        query = f"""
+            SELECT "40001", "40050", "40013", "40030", "40033", "40011", "40800"
+            FROM c2c_msg_table
+            WHERE {' AND '.join(clauses)}
+            ORDER BY "40050" ASC, "40001" ASC
+        """
+        with self.store.connect_messages() as conn:
+            cur = conn.cursor()
+            cur.execute(query, params)
+            return [self._row_to_message(row) for row in cur.fetchall()]
+
     def search_messages(
         self,
         query: str,
@@ -199,119 +225,107 @@ class QQChatService:
 
     def analyze_relationship(self, peer_uin: int) -> Dict[str, Any]:
         """计算与指定联系人的深度关系动力学指标（对齐 AGENTS.md 子代理一量化基线规范）"""
-        with self.store.connect_messages() as conn:
-            cur = conn.cursor()
-            sql = """
-            SELECT "40001", "40050", "40013", "40030", "40033", "40011", "40800"
-            FROM c2c_msg_table
-            WHERE "40030" = ?
-            ORDER BY "40050" ASC, "40001" ASC
-            """
-            cur.execute(sql, (peer_uin,))
-            rows = cur.fetchall()
+        messages = self.get_messages(peer_uin)
+        if not messages:
+            raise ValueError(f"未找到与 QQ 号 {peer_uin} 的私聊记录")
 
-            if not rows:
-                raise ValueError(f"未找到与 QQ 号 {peer_uin} 的私聊记录")
+        contact = self.contact_resolver.get_by_uin(peer_uin)
+        display_name = contact.display_name if contact else str(peer_uin)
 
-            messages = [self._row_to_message(r) for r in rows]
+        total_count = sum(1 for msg in messages if not msg.is_system)
+        my_count = 0
+        peer_count = 0
+        my_chars = 0
+        peer_chars = 0
 
-            contact = self.contact_resolver.get_by_uin(peer_uin)
-            display_name = contact.display_name if contact else str(peer_uin)
+        # 时序与延迟统计
+        hourly_counts = [0] * 24
+        daily_series: Dict[str, Dict[str, int]] = {}
 
-            total_count = sum(1 for msg in messages if not msg.is_system)
-            my_count = 0
-            peer_count = 0
-            my_chars = 0
-            peer_chars = 0
+        # 延迟样本
+        all_delays_me = []
+        all_delays_peer = []
+        daytime_delays_me = []
+        daytime_delays_peer = []
+        nighttime_delays_me = []
+        nighttime_delays_peer = []
 
-            # 时序与延迟统计
-            hourly_counts = [0] * 24
-            daily_series: Dict[str, Dict[str, int]] = {}
+        # 追发统计（停顿超过 30 分钟后主动追发的次数）
+        follow_up_gap_sec = 30 * 60
+        my_follow_ups = 0
+        peer_follow_ups = 0
 
-            # 延迟样本
-            all_delays_me = []
-            all_delays_peer = []
-            daytime_delays_me = []
-            daytime_delays_peer = []
-            nighttime_delays_me = []
-            nighttime_delays_peer = []
+        # 最大连续单向发送条数
+        cur_sender = None
+        cur_consecutive = 0
+        my_max_consecutive = 0
+        peer_max_consecutive = 0
 
-            # 追发统计（停顿超过 30 分钟后主动追发的次数）
-            follow_up_gap_sec = 30 * 60
-            my_follow_ups = 0
-            peer_follow_ups = 0
+        prev_msg: Optional[C2CMessage] = None
 
-            # 最大连续单向发送条数
-            cur_sender = None
-            cur_consecutive = 0
-            my_max_consecutive = 0
-            peer_max_consecutive = 0
+        for msg in messages:
+            if msg.is_system:
+                # 系统提示不代表任何一方的发言，不参与节奏统计
+                continue
+            if msg.is_self:
+                my_count += 1
+                my_chars += msg.char_count
+            else:
+                peer_count += 1
+                peer_chars += msg.char_count
 
-            prev_msg: Optional[C2CMessage] = None
+            dt = datetime.datetime.fromtimestamp(msg.msg_time)
+            hourly_counts[dt.hour] += 1
 
-            for msg in messages:
-                if msg.is_system:
-                    # 系统提示不代表任何一方的发言，不参与节奏统计
-                    continue
-                if msg.is_self:
-                    my_count += 1
-                    my_chars += msg.char_count
-                else:
-                    peer_count += 1
-                    peer_chars += msg.char_count
+            day_str = dt.strftime("%Y-%m-%d")
+            if day_str not in daily_series:
+                daily_series[day_str] = {"total": 0, "me": 0, "peer": 0}
+            daily_series[day_str]["total"] += 1
+            if msg.is_self:
+                daily_series[day_str]["me"] += 1
+            else:
+                daily_series[day_str]["peer"] += 1
 
-                dt = datetime.datetime.fromtimestamp(msg.msg_time)
-                hourly_counts[dt.hour] += 1
+            # 连续发送分析
+            if cur_sender == msg.is_self:
+                cur_consecutive += 1
+            else:
+                cur_sender = msg.is_self
+                cur_consecutive = 1
 
-                day_str = dt.strftime("%Y-%m-%d")
-                if day_str not in daily_series:
-                    daily_series[day_str] = {"total": 0, "me": 0, "peer": 0}
-                daily_series[day_str]["total"] += 1
-                if msg.is_self:
-                    daily_series[day_str]["me"] += 1
-                else:
-                    daily_series[day_str]["peer"] += 1
+            if msg.is_self:
+                my_max_consecutive = max(my_max_consecutive, cur_consecutive)
+            else:
+                peer_max_consecutive = max(peer_max_consecutive, cur_consecutive)
 
-                # 连续发送分析
-                if cur_sender == msg.is_self:
-                    cur_consecutive += 1
-                else:
-                    cur_sender = msg.is_self
-                    cur_consecutive = 1
-
-                if msg.is_self:
-                    my_max_consecutive = max(my_max_consecutive, cur_consecutive)
-                else:
-                    peer_max_consecutive = max(peer_max_consecutive, cur_consecutive)
-
-                # 回复延迟与追发判定
-                if prev_msg:
-                    gap = msg.msg_time - prev_msg.msg_time
-                    if gap >= 0:
-                        if prev_msg.is_self == msg.is_self:
-                            # 追发判定：同一人两次发送间隔 >= 30 分钟
-                            if gap >= follow_up_gap_sec:
-                                if msg.is_self:
-                                    my_follow_ups += 1
-                                else:
-                                    peer_follow_ups += 1
-                        else:
-                            # 身份切换：回复延迟
-                            hour = dt.hour
+            # 回复延迟与追发判定
+            if prev_msg:
+                gap = msg.msg_time - prev_msg.msg_time
+                if gap >= 0:
+                    if prev_msg.is_self == msg.is_self:
+                        # 追发判定：同一人两次发送间隔 >= 30 分钟
+                        if gap >= follow_up_gap_sec:
                             if msg.is_self:
-                                all_delays_me.append(gap)
-                                if 9 <= hour < 18:
-                                    daytime_delays_me.append(gap)
-                                else:
-                                    nighttime_delays_me.append(gap)
+                                my_follow_ups += 1
                             else:
-                                all_delays_peer.append(gap)
-                                if 9 <= hour < 18:
-                                    daytime_delays_peer.append(gap)
-                                else:
-                                    nighttime_delays_peer.append(gap)
+                                peer_follow_ups += 1
+                    else:
+                        # 身份切换：回复延迟
+                        hour = dt.hour
+                        if msg.is_self:
+                            all_delays_me.append(gap)
+                            if 9 <= hour < 18:
+                                daytime_delays_me.append(gap)
+                            else:
+                                nighttime_delays_me.append(gap)
+                        else:
+                            all_delays_peer.append(gap)
+                            if 9 <= hour < 18:
+                                daytime_delays_peer.append(gap)
+                            else:
+                                nighttime_delays_peer.append(gap)
 
-                prev_msg = msg
+            prev_msg = msg
 
         def median(lst: List[float]) -> float:
             if not lst:
