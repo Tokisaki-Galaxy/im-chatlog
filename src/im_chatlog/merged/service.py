@@ -36,6 +36,8 @@ WECHAT_MEDIA_PLACEHOLDERS = {
     "音视频通话": "[音视频通话]",
 }
 
+WECHAT_SYSTEM_TYPES = {"系统通知", "撤回通知", "拍一拍"}
+
 
 @dataclass
 class MergeExportResult:
@@ -63,8 +65,9 @@ def _normalize_qq_message(
     message: C2CMessage,
     peer_name: str,
     source_index: int,
+    tz: datetime.tzinfo = DEFAULT_TZ,
 ) -> MergedMessage:
-    _, time_str, *_ = format_timestamp(message.msg_time, tz=DEFAULT_TZ)
+    _, time_str, *_ = format_timestamp(message.msg_time, tz=tz)
     content = message.display_text or ""
 
     if message.is_system:
@@ -92,8 +95,10 @@ def _classify_qq_content(text: str) -> str:
     stripped = (text or "").strip()
     if not stripped:
         return "空内容"
-    if stripped == "[[动画表情]]":
+    if stripped in {"[[动画表情]]", "[动画表情]"} or stripped.startswith("[动画表情]"):
         return "动画表情"
+    if stripped.startswith("[图片]"):
+        return "图片" if len(stripped) == len("[图片]") else "图片+文本"
     if stripped.startswith("[图片:"):
         closing = stripped.find("]")
         if closing == len(stripped) - 1:
@@ -102,6 +107,10 @@ def _classify_qq_content(text: str) -> str:
             return "图片+文本"
     elif "[图片:" in stripped:
         return "图片+文本"
+    if stripped.startswith("[表情"):
+        return "表情"
+    if stripped.startswith("[文件:"):
+        return "文件"
     return "文本"
 
 
@@ -109,17 +118,22 @@ def _normalize_wechat_message(
     record: dict[str, Any],
     peer_name: str,
     source_index: int,
+    tz: datetime.tzinfo = DEFAULT_TZ,
 ) -> MergedMessage:
     timestamp = int(record["timestamp"])
-    _, time_str, *_ = format_timestamp(timestamp, tz=DEFAULT_TZ)
+    _, time_str, *_ = format_timestamp(timestamp, tz=tz)
     type_label = record.get("type_label") or "其他"
     content = record.get("content") or ""
     placeholder = WECHAT_MEDIA_PLACEHOLDERS.get(type_label)
     if placeholder:
         content = placeholder
 
-    is_self = bool(record.get("is_sender"))
-    sender = "我" if is_self else peer_name
+    if type_label in WECHAT_SYSTEM_TYPES:
+        sender = "系统"
+        is_self = False
+    else:
+        is_self = bool(record.get("is_sender"))
+        sender = "我" if is_self else peer_name
 
     return MergedMessage(
         timestamp=timestamp,
@@ -131,6 +145,41 @@ def _normalize_wechat_message(
         content=content,
         source_index=source_index,
     )
+
+
+def _resolve_qq_target(resolver: QQContactResolver, query: str) -> tuple[int, str, str, str]:
+    """解析 QQ 目标；纯数字 QQ 号找不到档案时按 uin 回退，歧义名称直接报错。"""
+    q_str = query.strip()
+    if q_str.isdigit():
+        contact = resolver.get_by_uin(int(q_str))
+        if contact is not None:
+            return contact.uin, contact.display_name, contact.remark, contact.nick
+        return int(q_str), q_str, "", ""
+
+    candidates = resolver.search(q_str)
+    if not candidates:
+        raise ValueError(f"QQ 未找到匹配联系人: {query}")
+
+    exact = [c for c in candidates if c.remark == q_str or c.nick == q_str]
+    if len(exact) == 1:
+        picked = exact[0]
+    elif len(exact) > 1:
+        candidates = exact
+        picked = None
+    elif len(candidates) == 1:
+        picked = candidates[0]
+    else:
+        picked = None
+
+    if picked is None:
+        listing = "\n".join(
+            f"  - QQ: {c.uin} | 备注: {c.remark} | 昵称: {c.nick}"
+            for c in candidates[:10]
+        )
+        raise ValueError(
+            f"QQ 找到多个匹配联系人 '{query}'，请使用 QQ 号或更精确的备注:\n{listing}"
+        )
+    return picked.uin, picked.display_name, picked.remark, picked.nick
 
 
 def _safe_filename_part(value: str) -> str:
@@ -158,16 +207,16 @@ class MergeExportService:
 
     def _get_wechat_service(self) -> ChatExportService:
         if self._wechat_service is None:
-            self._wechat_service = ChatExportService(db_dir=self._wechat_db_dir)
+            self._wechat_service = ChatExportService(db_dir=self._wechat_db_dir, tz=self.tz)
         return self._wechat_service
 
     def _get_qq_components(self) -> tuple[QQChatService, QQContactResolver]:
         if self._qq_service is None:
             store = QQStore.from_config()
-            resolver = QQContactResolver(store)
+            resolver = self._qq_resolver or QQContactResolver(store)
             self._qq_service = QQChatService(store, resolver, my_uin=store.uin)
             self._qq_resolver = resolver
-        if self._qq_resolver is None:
+        elif self._qq_resolver is None:
             self._qq_resolver = self._qq_service.contact_resolver
         return self._qq_service, self._qq_resolver
 
@@ -223,22 +272,22 @@ class MergeExportService:
 
         if qq_name:
             qq_service, qq_resolver = self._get_qq_components()
-            target = qq_resolver.resolve_target(qq_name)
-            if target is None:
-                raise ValueError(f"QQ 未找到匹配联系人: {qq_name}")
+            target_uin, target_name, target_remark, target_nick = _resolve_qq_target(
+                qq_resolver, qq_name
+            )
             records = qq_service.get_messages(
-                target.uin,
+                target_uin,
                 since_ts=start_ts,
                 until_ts=end_ts,
             )
             contacts["qq"] = {
-                "uin": target.uin,
-                "display_name": target.display_name,
-                "remark": target.remark,
-                "nick": target.nick,
+                "uin": target_uin,
+                "display_name": target_name,
+                "remark": target_remark,
+                "nick": target_nick,
             }
             for index, record in enumerate(records):
-                merged.append(_normalize_qq_message(record, target.display_name, index))
+                merged.append(_normalize_qq_message(record, target_name, index, tz=self.tz))
             platform_counts["qq"] = len(records)
 
         if wechat_name:
@@ -252,6 +301,8 @@ class MergeExportService:
                 )
             except ValueError as exc:
                 raise ValueError(f"微信: {exc}") from exc
+            if not profile.is_individual_contact:
+                raise ValueError(f"微信: 目标不是私聊个人联系人: {wechat_name}")
             contacts["wechat"] = {
                 "username": profile.username,
                 "display_name": profile.display_name,
@@ -259,7 +310,9 @@ class MergeExportService:
                 "nick_name": profile.nick_name,
             }
             for index, record in enumerate(records):
-                merged.append(_normalize_wechat_message(record, profile.display_name, index))
+                merged.append(
+                    _normalize_wechat_message(record, profile.display_name, index, tz=self.tz)
+                )
             platform_counts["wechat"] = len(records)
 
         merged.sort(key=lambda item: (item.timestamp, PLATFORM_ORDER[item.platform], item.source_index))

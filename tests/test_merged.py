@@ -5,12 +5,13 @@ import csv
 import hashlib
 import json
 import sqlite3
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from im_chatlog.config import Config
 from im_chatlog.db.layout import QQNT_LAYOUT, WECHAT_LAYOUT
-from im_chatlog.merged.service import MergeExportService
+from im_chatlog.merged.service import MergeExportService, _classify_qq_content
 from im_chatlog.qqnt.common.config import MESSAGE_DB, PROFILE_DB
 from im_chatlog.wechat.common.time_utils import DEFAULT_TZ, format_timestamp, parse_date_boundary
 
@@ -62,6 +63,8 @@ def merged_live(tmp_path, wechat_key, qqnt_key, config_file):
             "CREATE TABLE contact(username TEXT, remark TEXT, nick_name TEXT, alias TEXT, local_type INTEGER)",
             f"INSERT INTO contact VALUES ('{ALICE_WXID}','Alice','alice_nick','alice',1)",
             f"INSERT INTO contact VALUES ('{ME_WXID}','Me','me_nick','me',1)",
+            "INSERT INTO contact VALUES ('123456@chatroom','Group','group_nick','',2)",
+            "INSERT INTO contact VALUES ('gh_official','Official','official_nick','',3)",
         ],
     )
     encrypt_database(contact_plain, wechat_db / "contact" / "contact.db", WECHAT_LAYOUT, wechat_key)
@@ -76,6 +79,7 @@ def merged_live(tmp_path, wechat_key, qqnt_key, config_file):
         (6, 6, 1, 1, BASE_TIME + 500, "w, \"late\"\nline"),
         (7, 7, 1, 2, BASE_TIME + 650, "w-boundary-end"),
         (8, 8, 1, 1, BASE_TIME + 700, "w-after"),
+        (9, 9, 10000, 1, BASE_TIME + 225, "系统通知测试"),
     ]
     statements = [
         "CREATE TABLE Name2Id(user_name TEXT)",
@@ -104,6 +108,7 @@ def merged_live(tmp_path, wechat_key, qqnt_key, config_file):
             'CREATE TABLE profile_info_v6("1000" TEXT, "1001" TEXT, "1002" INTEGER, '
             '"20002" TEXT, "20009" TEXT)',
             f'INSERT INTO profile_info_v6 VALUES ("uid_peer", "qid_peer", {PEER_UIN}, "PeerNick", "Alice")',
+            'INSERT INTO profile_info_v6 VALUES ("uid_other", "", 30003, "PeerTwo", "Other")',
             f'INSERT INTO profile_info_v6 VALUES ("uid_me", "", {MY_UIN}, "MeNick", "")',
         ],
     )
@@ -187,8 +192,8 @@ def test_merged_export_cli_same_contact(merged_live, tmp_path, capsys):
     ])
     data = json.loads(capsys.readouterr().out)
 
-    assert data["count"] == 11
-    assert data["counts"] == {"qq": 5, "wechat": 6}
+    assert data["count"] == 12
+    assert data["counts"] == {"qq": 5, "wechat": 7}
     assert data["contacts"]["qq"]["uin"] == PEER_UIN
     assert data["contacts"]["wechat"]["username"] == ALICE_WXID
     assert data["window"]["since"] == merged_live["since"]
@@ -202,13 +207,14 @@ def test_merged_export_cli_same_contact(merged_live, tmp_path, capsys):
         assert reader.fieldnames == ["序号", "时间", "平台", "发送者", "是否本人", "消息类型", "消息内容"]
         rows = list(reader)
 
-    assert len(rows) == 11
-    assert [int(row["序号"]) for row in rows] == list(range(1, 12))
+    assert len(rows) == 12
+    assert [int(row["序号"]) for row in rows] == list(range(1, 13))
     expected = [
         ("QQ", "我", "是", "文本", "q-boundary-start"),
         ("微信", "Alice", "否", "文本", "w-boundary-start"),
         ("微信", "Alice", "否", "文本", "w-text"),
         ("QQ", "Alice", "否", "文本", "q-peer"),
+        ("微信", "系统", "否", "系统通知", "系统通知测试"),
         ("微信", "Alice", "否", "图片", "[图片]"),
         ("微信", "我", "是", "表情", "[表情]"),
         ("QQ", "Alice", "否", "动画表情", "[[动画表情]]"),
@@ -235,7 +241,7 @@ def test_merged_export_separate_contacts_and_single_platform(merged_live, tmp_pa
         "-o", str(out_file), "--json",
     ])
     data = json.loads(capsys.readouterr().out)
-    assert data["counts"] == {"qq": 5, "wechat": 6}
+    assert data["counts"] == {"qq": 5, "wechat": 7}
 
     only_wx = tmp_path / "wechat_only.csv"
     main([
@@ -245,8 +251,8 @@ def test_merged_export_separate_contacts_and_single_platform(merged_live, tmp_pa
     ])
     only_data = json.loads(capsys.readouterr().out)
     assert only_data["contacts"]["qq"] is None
-    assert only_data["counts"] == {"qq": 0, "wechat": 6}
-    assert only_data["count"] == 6
+    assert only_data["counts"] == {"qq": 0, "wechat": 7}
+    assert only_data["count"] == 7
 
 
 def test_merged_export_override_same_contact(merged_live, tmp_path, capsys):
@@ -259,7 +265,7 @@ def test_merged_export_override_same_contact(merged_live, tmp_path, capsys):
         "-o", str(out_file), "--json",
     ])
     data = json.loads(capsys.readouterr().out)
-    assert data["counts"] == {"qq": 5, "wechat": 6}
+    assert data["counts"] == {"qq": 5, "wechat": 7}
 
 
 def test_merged_export_errors(merged_live, tmp_path, capsys):
@@ -313,9 +319,9 @@ def test_merged_export_aliases_jsonl_and_wechat_db_dir(merged_live, tmp_path, ca
     assert captured.err == ""
     data = json.loads(captured.out)
     assert data["format"] == "jsonl"
-    assert data["count"] == 11
+    assert data["count"] == 12
     lines = out_file.read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 11
+    assert len(lines) == 12
     first = json.loads(lines[0])
     assert first["index"] == 1
     assert first["platform"] == "QQ"
@@ -356,3 +362,100 @@ def test_merged_export_single_second_and_empty_window(merged_live, tmp_path, cap
     rows = list(csv.DictReader(empty.open("r", encoding="utf-8-sig", newline="")))
     assert rows == []
     assert empty.read_text(encoding="utf-8-sig").strip().split(",")[0] == "序号"
+
+
+def test_merged_export_numeric_qq_fallback_and_single_platform(merged_live, tmp_path, capsys):
+    from im_chatlog.cli import main
+
+    missing_uin = tmp_path / "missing_qq.csv"
+    main([
+        "merged", "export", "--qq", "99999",
+        "-s", merged_live["since"], "-u", merged_live["until"],
+        "-o", str(missing_uin), "--json",
+    ])
+    data = json.loads(capsys.readouterr().out)
+    assert data["counts"] == {"qq": 0, "wechat": 0}
+    assert data["contacts"]["qq"] == {
+        "uin": 99999,
+        "display_name": "99999",
+        "remark": "",
+        "nick": "",
+    }
+    assert data["contacts"]["wechat"] is None
+
+    existing_uin = tmp_path / "existing_qq.csv"
+    main([
+        "merged", "export", "--qq", str(PEER_UIN),
+        "-s", merged_live["since"], "-u", merged_live["until"],
+        "-o", str(existing_uin), "--json",
+    ])
+    existing = json.loads(capsys.readouterr().out)
+    assert existing["counts"] == {"qq": 5, "wechat": 0}
+    assert existing["contacts"]["qq"]["display_name"] == "Alice"
+    assert existing["contacts"]["wechat"] is None
+
+
+def test_merged_export_ambiguous_qq_and_wechat_group_rejected(
+    merged_live, tmp_path, capsys
+):
+    from im_chatlog.cli import main
+
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "merged", "export", "--qq", "Peer",
+            "-s", merged_live["since"], "-u", merged_live["until"],
+            "-o", str(tmp_path / "x.csv"),
+        ])
+    assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert "多个匹配联系人" in err
+    assert "PeerNick" in err
+    assert "PeerTwo" in err
+
+    for target in ("123456@chatroom", "gh_official"):
+        with pytest.raises(SystemExit) as exc:
+            main([
+                "merged", "export", "--wechat", target,
+                "-s", merged_live["since"], "-u", merged_live["until"],
+                "-o", str(tmp_path / "x.csv"),
+            ])
+        assert exc.value.code == 1
+        assert "不是私聊个人联系人" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "merged", "export", "-c", "Alice", "-s", "not-a-date",
+            "-o", str(tmp_path / "x.csv"),
+        ])
+    assert exc.value.code == 1
+    assert "时间参数无效" in capsys.readouterr().err
+
+
+def test_merged_export_respects_custom_timezone(merged_live, tmp_path):
+    utc = ZoneInfo("UTC")
+    since = format_timestamp(BASE_TIME + 60, tz=utc)[1]
+    until = format_timestamp(BASE_TIME + 650, tz=utc)[1]
+    result = MergeExportService(tz=utc).export(
+        contact="Alice",
+        since=since,
+        until=until,
+        output=tmp_path / "utc.csv",
+    )
+    assert result.window["since"] == since
+    assert result.window["until"] == until
+    assert len(result.messages) == 12
+    assert result.messages[0].time == since
+    assert result.messages[-1].time == until
+
+
+def test_classify_qq_content_variants():
+    assert _classify_qq_content("") == "空内容"
+    assert _classify_qq_content("hello") == "文本"
+    assert _classify_qq_content("[图片]") == "图片"
+    assert _classify_qq_content("[图片]说明") == "图片+文本"
+    assert _classify_qq_content("[图片: a.jpg]") == "图片"
+    assert _classify_qq_content("[图片: a.jpg]说明") == "图片+文本"
+    assert _classify_qq_content("[表情12]") == "表情"
+    assert _classify_qq_content("[文件: a.txt]") == "文件"
+    assert _classify_qq_content("[动画表情]") == "动画表情"
+    assert _classify_qq_content("[[动画表情]]") == "动画表情"

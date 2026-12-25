@@ -20,12 +20,14 @@ def parse_date_boundary(
     default_year: int | None = None,
     tz: ZoneInfo = DEFAULT_TZ,
 ) -> datetime.datetime:
-    """解析日期字符串并返回指定时区的当天起始 (00:00:00) 或截止 (23:59:59) 时间。
+    """解析日期字符串并返回指定时区的边界时间。
 
     支持格式:
         - 完整日期: '2026-08-01', '2026/08/01', '20260801'
         - 带具体时间: '2026-08-01 12:00:00', '2026-08-01 12:00'
         - 简写月日: '0801', '8-1', '08-01' (自动使用当前年或传入的 default_year)
+
+    仅日期输入会补齐为当天 00:00:00 或 23:59:59；带具体时间的输入保留给出的时刻。
     """
     if default_year is None:
         default_year = datetime.datetime.now(tz=tz).year
@@ -60,7 +62,9 @@ def parse_date_boundary(
                 pass
 
     if dt is None:
-        raise ValueError(f"无法解析日期格式: '{date_str}' (支持 YYYY-MM-DD, MMDD 等)")
+        raise ValueError(
+            f"无法解析日期格式: '{date_str}' (支持 YYYY-MM-DD, YYYY-MM-DD HH:MM[:SS], MMDD 等)"
+        )
 
     if has_explicit_time:
         return dt.replace(tzinfo=tz)
