@@ -89,6 +89,62 @@ def test_invalid_options_rejected():
         process_events([], CompactOptions(session_minutes=True))
     with pytest.raises(ValueError, match="Token"):
         process_events([], CompactOptions(chars_per_token=0))
+    with pytest.raises(ValueError, match="Token"):
+        process_events([], CompactOptions(chars_per_token="1.6"))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Token"):
+        process_events([], CompactOptions(chars_per_token=float("nan")))
+
+
+def test_invalid_forward_children_rejected():
+    base = ts(9, 0)
+    with pytest.raises(ValueError, match="子消息"):
+        process_events(
+            [event(base, "我", "", forward=CompactForward(children=()))]
+        )
+    with pytest.raises(ValueError, match="时间无效"):
+        process_events([
+            event(
+                base,
+                "我",
+                "",
+                forward=CompactForward(
+                    children=(
+                        CompactForwardChild(
+                            sender="Alice",
+                            body="x",
+                            timestamp="2026-12-23 09:00",  # type: ignore[arg-type]
+                        ),
+                    )
+                ),
+            )
+        ])
+    with pytest.raises(ValueError, match="时区"):
+        process_events([
+            event(
+                base,
+                "我",
+                "",
+                forward=CompactForward(
+                    children=(
+                        CompactForwardChild(
+                            sender="Alice",
+                            body="x",
+                            timestamp=datetime.datetime(2026, 12, 23, 9, 0),
+                        ),
+                    )
+                ),
+            )
+        ])
+
+
+def test_resolve_quotes_can_be_disabled():
+    events = [
+        event(ts(9, 0), "Alice", "hello", raw_body="hello"),
+        event(ts(9, 1), "我", "reply (引用 Alice: hello)", raw_body="hello"),
+    ]
+    result = process_events(events, CompactOptions(resolve_quotes=False))
+    assert result.rows[1][-1] == "reply (引用 Alice: hello)"
+    assert result.summary["quote"] == {"exact": 0, "like": 0, "none": 0}
 
 
 def test_quote_resolution_exact_like_and_none():

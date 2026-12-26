@@ -521,6 +521,30 @@ def test_merged_export_compact_platform_collapse_and_summary(
     ]
 
 
+def test_merged_export_compact_empty_window(merged_live, tmp_path, capsys):
+    from im_chatlog.cli import main
+
+    out_file = tmp_path / "empty_compact.csv"
+    main([
+        "merged", "export", "-c", "Alice",
+        "-s", "2030-01-01", "-u", "2030-01-02",
+        "--format", "compact", "-o", str(out_file), "--json",
+    ])
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    data = json.loads(captured.out)
+    assert data["format"] == "compact"
+    assert data["count"] == 0
+    assert data["summary"]["rows"] == 0
+    assert data["summary"]["sessions"] == 0
+    assert data["summary"]["platforms"] == {}
+    assert data["summary"]["range"] is None
+    assert Path(data["summary_file"]).is_file()
+    with out_file.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.reader(handle))
+    assert rows == [["会话ID", "日期", "时刻", "平台", "发送者", "消息内容"]]
+
+
 def test_merged_export_compact_session_gap_no_summary_and_validation(
     merged_live, tmp_path, capsys
 ):

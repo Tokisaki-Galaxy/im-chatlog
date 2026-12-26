@@ -19,11 +19,19 @@ def _validate_events(events: list[CompactEvent]) -> None:
         if not str(event.sender).strip():
             raise ValueError(f"第 {index + 1} 条事件缺少发送者")
         if event.forward is not None:
+            if not event.forward.children:
+                raise ValueError(f"第 {index + 1} 条转发事件缺少子消息")
             for child_index, child in enumerate(event.forward.children):
-                if child.timestamp is not None and child.timestamp.tzinfo is None:
-                    raise ValueError(
-                        f"第 {index + 1} 条转发事件的子消息 {child_index + 1} 时间必须包含时区信息"
-                    )
+                if child.timestamp is not None:
+                    if not isinstance(child.timestamp, datetime.datetime):
+                        raise ValueError(
+                            f"第 {index + 1} 条转发事件的子消息 {child_index + 1} 时间无效"
+                        )
+                    if child.timestamp.tzinfo is None:
+                        raise ValueError(
+                            f"第 {index + 1} 条转发事件的子消息 {child_index + 1} "
+                            "时间必须包含时区信息"
+                        )
                 if not str(child.sender).strip():
                     raise ValueError(
                         f"第 {index + 1} 条转发事件的子消息 {child_index + 1} 缺少发送者"

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import datetime
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -64,7 +65,11 @@ class CompactOptions:
             raise ValueError("会话切分间隔必须是正整数分钟")
         if self.session_minutes <= 0:
             raise ValueError("会话切分间隔必须大于 0 分钟")
-        if self.chars_per_token <= 0:
+        if isinstance(self.chars_per_token, bool) or not isinstance(
+            self.chars_per_token, (int, float)
+        ):
+            raise ValueError("每 Token 字符数必须是正数")
+        if not math.isfinite(self.chars_per_token) or self.chars_per_token <= 0:
             raise ValueError("每 Token 字符数必须大于 0")
 
 
@@ -77,10 +82,3 @@ class CompactResult:
     summary: dict[str, Any]
     summary_text: str
     options: CompactOptions = field(default_factory=CompactOptions)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "header": self.header,
-            "rows": len(self.rows),
-            "summary": self.summary,
-        }
