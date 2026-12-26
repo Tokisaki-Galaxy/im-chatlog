@@ -24,8 +24,8 @@ from ..common.time_utils import DEFAULT_TZ, format_timestamp, parse_date_boundar
 from ..crypto.wcdb_decompress import decompress_wcdb_content
 from ..db import WeChatStore
 from ...db import DatabaseError
+from .compact_adapter import export_compact_records
 from .excel_writer import write_chat_excel
-from .preprocessor import process_records_to_compact_csv
 
 # 微信核心消息类型映射
 TYPE_MAP = {
@@ -596,16 +596,18 @@ class ChatExportService:
         # 2. 导出 LLM 紧凑 CSV
         if export_format in ("compact", "both"):
             out_csv = target_dir / f"{base_filename}_preprocessed.csv"
-            out_csv, summary_path, summary_res = process_records_to_compact_csv(
+            out_csv, summary_path, compact_result = export_compact_records(
                 records=all_records,
                 out_csv_path=out_csv,
                 session_minutes=session_minutes,
             )
+            summary_res = compact_result.summary
             if not quiet:
                 print(f"[导出完成] LLM 紧凑 CSV 已保存至: {out_csv}")
                 print(f"[导出完成] 会话切分摘要已保存至: {summary_path}")
             output_files.append(out_csv)
-            output_files.append(summary_path)
+            if summary_path is not None:
+                output_files.append(summary_path)
 
         return ChatExportResult(
             total_count=len(all_records),

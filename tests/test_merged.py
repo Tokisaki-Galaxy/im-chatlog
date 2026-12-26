@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import sqlite3
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -459,3 +460,97 @@ def test_classify_qq_content_variants():
     assert _classify_qq_content("[文件: a.txt]") == "文件"
     assert _classify_qq_content("[动画表情]") == "动画表情"
     assert _classify_qq_content("[[动画表情]]") == "动画表情"
+
+
+def test_merged_export_compact_platform_collapse_and_summary(
+    merged_live, tmp_path, capsys
+):
+    from im_chatlog.cli import main
+
+    out_file = tmp_path / "merged_compact.csv"
+    main([
+        "merged", "export", "-c", "Alice",
+        "-s", merged_live["since"], "-u", merged_live["until"],
+        "--format", "compact", "-o", str(out_file), "--json",
+    ])
+    data = json.loads(capsys.readouterr().out)
+    assert data["format"] == "compact"
+    assert data["count"] == 12
+    assert data["counts"] == {"qq": 5, "wechat": 7}
+    assert data["summary"]["rows"] == 12
+    assert data["summary"]["sessions"] == 1
+    assert data["summary"]["platforms"] == {"QQ": 5, "微信": 7}
+    assert data["summary"]["quote"] == {"exact": 0, "like": 0, "none": 0}
+    summary_file = Path(data["summary_file"])
+    assert summary_file.is_file()
+    summary_text = summary_file.read_text(encoding="utf-8")
+    assert summary_text.startswith("==== 合并对话 LLM 紧凑预处理统计摘要 ====")
+    assert "---- 平台分布 ----" in summary_text
+
+    with out_file.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.reader(handle))
+    assert rows[0] == ["会话ID", "日期", "时刻", "平台", "发送者", "消息内容"]
+    assert len(rows) == 13
+    body_rows = rows[1:]
+    assert [row[0] for row in body_rows] == ["1"] * 12
+    assert [row[3] for row in body_rows] == [
+        "QQ", "微信", "", "QQ", "微信", "", "", "QQ", "微信", "QQ", "", "微信",
+    ]
+    assert body_rows[0][2] == format_timestamp(BASE_TIME + 60)[3]
+    assert [row[2] for row in body_rows[1:]] == [
+        "+0min", "+0min", "+0min", "+1min", "+1min",
+        "+0min", "+0min", "+1min", "+1min", "+0min", "+0min",
+    ]
+    assert [row[4] for row in body_rows] == [
+        "我", "Alice", "Alice", "Alice", "系统", "Alice",
+        "我", "Alice", "Alice", "系统", "Alice", "我",
+    ]
+    assert [row[5] for row in body_rows] == [
+        "q-boundary-start",
+        "w-boundary-start",
+        "w-text",
+        "q-peer",
+        "[系统] 系统通知测试",
+        "[图片]",
+        "[表情]",
+        "[动图]",
+        "w, \"late\"\nline",
+        "[系统] 对方撤回了一条消息",
+        "q-boundary-end",
+        "w-boundary-end",
+    ]
+
+
+def test_merged_export_compact_session_gap_no_summary_and_validation(
+    merged_live, tmp_path, capsys
+):
+    from im_chatlog.cli import main
+
+    out_file = tmp_path / "merged_gap.csv"
+    main([
+        "merged", "export", "-c", "Alice",
+        "-s", merged_live["since"], "-u", merged_live["until"],
+        "--format", "compact", "--session-gap", "1",
+        "--no-compact-summary", "-o", str(out_file), "--json",
+    ])
+    data = json.loads(capsys.readouterr().out)
+    assert data["summary"]["sessions"] == 5
+    assert data["summary_file"] is None
+    assert not out_file.with_name("merged_gap_summary.txt").exists()
+    rows = list(csv.reader(out_file.open("r", encoding="utf-8-sig", newline="")))
+    assert [row[0] for row in rows[1:]] == [
+        "1", "1", "1", "1", "2", "3", "3", "3", "4", "5", "5", "5",
+    ]
+    assert [row[3] for row in rows[1:]] == [
+        "QQ", "微信", "", "QQ", "微信", "微信", "", "QQ", "微信", "QQ", "", "微信",
+    ]
+
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "merged", "export", "-c", "Alice",
+            "-s", merged_live["since"], "-u", merged_live["until"],
+            "--format", "compact", "--session-gap", "0",
+            "-o", str(tmp_path / "invalid.csv"),
+        ])
+    assert exc.value.code == 1
+    assert "大于 0" in capsys.readouterr().err

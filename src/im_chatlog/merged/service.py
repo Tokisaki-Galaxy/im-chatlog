@@ -16,12 +16,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from im_chatlog.compact import CompactOptions, process_events, write_compact
+from im_chatlog.qqnt.chat.compact_adapter import classify_qq_content as _classify_qq_content
 from im_chatlog.qqnt.chat.service import C2CMessage, QQChatService
 from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
 from im_chatlog.qqnt.db import QQStore
 from im_chatlog.wechat.chat.service import ChatExportService
 from im_chatlog.wechat.common.time_utils import DEFAULT_TZ, format_timestamp, parse_date_boundary
 
+from .compact_adapter import build_merged_events
 from .exporter import write_merged_csv, write_merged_jsonl
 from .models import MergedMessage
 
@@ -49,9 +52,11 @@ class MergeExportResult:
     window: dict[str, Any]
     platform_counts: dict[str, int]
     output_format: str = "csv"
+    summary: dict[str, Any] | None = None
+    summary_file: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "contacts": self.contacts,
             "window": self.window,
             "count": len(self.messages),
@@ -59,6 +64,10 @@ class MergeExportResult:
             "format": self.output_format,
             "output_file": str(self.output_file),
         }
+        if self.summary is not None:
+            data["summary"] = self.summary
+            data["summary_file"] = str(self.summary_file) if self.summary_file is not None else None
+        return data
 
 
 def _normalize_qq_message(
@@ -89,29 +98,6 @@ def _normalize_qq_message(
         content=content,
         source_index=source_index,
     )
-
-
-def _classify_qq_content(text: str) -> str:
-    stripped = (text or "").strip()
-    if not stripped:
-        return "空内容"
-    if stripped in {"[[动画表情]]", "[动画表情]"} or stripped.startswith("[动画表情]"):
-        return "动画表情"
-    if stripped.startswith("[图片]"):
-        return "图片" if len(stripped) == len("[图片]") else "图片+文本"
-    if stripped.startswith("[图片:"):
-        closing = stripped.find("]")
-        if closing == len(stripped) - 1:
-            return "图片"
-        if closing != -1:
-            return "图片+文本"
-    elif "[图片:" in stripped:
-        return "图片+文本"
-    if stripped.startswith("[表情"):
-        return "表情"
-    if stripped.startswith("[文件:"):
-        return "文件"
-    return "文本"
 
 
 def _normalize_wechat_message(
@@ -230,6 +216,8 @@ class MergeExportService:
         until: str | None = None,
         output: Path | str | None = None,
         fmt: str = "csv",
+        session_minutes: int = 30,
+        include_summary: bool = True,
     ) -> MergeExportResult:
         """合并导出指定联系人的 QQ 与微信聊记录。
 
@@ -238,8 +226,8 @@ class MergeExportService:
         时间范围为闭区间，支持精确到秒。
         """
         output_format = (fmt or "csv").strip().lower()
-        if output_format not in {"csv", "jsonl"}:
-            raise ValueError("输出格式只支持 csv 或 jsonl")
+        if output_format not in {"csv", "jsonl", "compact"}:
+            raise ValueError("输出格式只支持 csv、jsonl 或 compact")
         base_name = (contact or "").strip()
         qq_name = (qq_contact or "").strip() or base_name
         wechat_name = (wechat_contact or "").strip() or base_name
@@ -334,10 +322,30 @@ class MergeExportService:
                 range_tag = f"to-{end_dt:%Y%m%d%H%M%S}"
             else:
                 range_tag = "all"
-            filename = f"merged_{_safe_filename_part(label_source)}_{range_tag}.{output_format}"
+            file_ext = "csv" if output_format in {"csv", "compact"} else "jsonl"
+            filename = f"merged_{_safe_filename_part(label_source)}_{range_tag}.{file_ext}"
             out_path = Path.cwd() / filename
 
-        if output_format == "jsonl":
+        summary = None
+        summary_file = None
+        if output_format == "compact":
+            events = build_merged_events(merged, tz=self.tz)
+            compact_result = process_events(
+                events,
+                CompactOptions(
+                    session_minutes=session_minutes,
+                    include_platform=True,
+                    collapse_platform=True,
+                    summary_title="合并对话",
+                ),
+            )
+            written_path, summary_file = write_compact(
+                compact_result,
+                out_path,
+                include_summary=include_summary,
+            )
+            summary = compact_result.summary
+        elif output_format == "jsonl":
             written_path = write_merged_jsonl(merged, out_path)
         else:
             written_path = write_merged_csv(merged, out_path)
@@ -354,4 +362,6 @@ class MergeExportService:
             window=window,
             platform_counts=platform_counts,
             output_format=output_format,
+            summary=summary,
+            summary_file=summary_file,
         )

@@ -8,7 +8,7 @@
     search  : 在聊天记录中检索关键词 (支持上下文窗口)
     rank    : 全局统计所有私聊联系人的消息总数排行榜
     analyze : 量化分析与联系人的沟通动力学 (字数比/响应延迟/追发频次/时空分布)
-    export  : 导出聊天记录到本地文件 (支持 compact 紧凑文本、CSV、JSONL)
+    export  : 导出聊天记录到本地文件 (支持 compact 紧凑 CSV、plain 文本、CSV、JSONL)
 
 所有子命令都直接读取在线数据库，不生成明文副本。
 """
@@ -414,26 +414,45 @@ def handle_export(args: argparse.Namespace) -> None:
         out_path = Path(args.output).resolve()
     else:
         cfg = QQConfigManager()
-        ext = ".txt" if out_format == "compact" else (".csv" if out_format == "csv" else ".jsonl")
+        if out_format in {"compact", "csv"}:
+            ext = ".csv"
+        elif out_format == "jsonl":
+            ext = ".jsonl"
+        else:
+            ext = ".txt"
         out_path = cfg.get_output_dir() / f"{target_uin}_{display_name}{ext}"
 
+    compact_result = None
+    summary_path = None
     if out_format == "compact":
-        p = QQChatExporter.export_compact(messages, out_path)
+        p, summary_path, compact_result = QQChatExporter.export_compact(
+            messages,
+            out_path,
+            session_minutes=args.session_gap,
+        )
+    elif out_format == "plain":
+        p = QQChatExporter.export_plain(messages, out_path)
     elif out_format == "csv":
         p = QQChatExporter.export_csv(messages, out_path)
     else:
         p = QQChatExporter.export_jsonl(messages, out_path)
 
     if args.json:
-        _print_json({
+        payload = {
             "contact": {"uin": target_uin, "display_name": display_name},
             "format": out_format,
             "count": len(messages),
             "output_file": str(p),
-        })
+        }
+        if compact_result is not None:
+            payload["summary_file"] = str(summary_path) if summary_path is not None else None
+            payload["summary"] = compact_result.summary
+        _print_json(payload)
         return
 
     print(f"[完成] 已导出 {len(messages)} 条聊天记录至: {p}")
+    if summary_path is not None:
+        print(f"[完成] 会话切分摘要已保存至: {summary_path}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -483,7 +502,11 @@ def build_parser() -> argparse.ArgumentParser:
     # 7. export
     export_p = subparsers.add_parser("export", help="导出聊天记录到本地文件")
     export_p.add_argument("-c", "--contact", required=True, help="目标联系人 (QQ号/备注/昵称)")
-    export_p.add_argument("--format", choices=["compact", "csv", "jsonl"], default="compact", help="导出格式")
+    export_p.add_argument(
+        "--format", choices=["compact", "plain", "csv", "jsonl"], default="compact",
+        help="导出格式: compact(默认, 会话分片与相对时间) / plain(旧版逐行文本) / csv / jsonl",
+    )
+    export_p.add_argument("--session-gap", type=int, default=30, help="compact 会话切分间隔分钟数 (默认 30)")
     export_p.add_argument("-o", "--output", default=None, help="输出文件路径")
     export_p.add_argument("--json", action="store_true", help="以结构化 JSON 输出导出结果")
 

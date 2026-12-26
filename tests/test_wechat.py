@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import csv
+import datetime
 import hashlib
 import json
 import struct
@@ -384,6 +386,115 @@ def test_cli_export_json(wechat_live, tmp_path, monkeypatch, capsys):
         assert Path(file_path).is_file()
     assert data["summary"]["rows"] == 6
     assert data["summary"]["range"] is not None
+
+
+def test_wechat_compact_csv_rows_and_summary(wechat_live, tmp_path):
+    from im_chatlog.wechat.chat.compact_adapter import (
+        build_events_from_records,
+        export_compact_records,
+    )
+
+    service = ChatExportService()
+    _profile, records = service.fetch_messages("Alice")
+    events = build_events_from_records(records)
+    assert len(events) == 6
+
+    out_csv = tmp_path / "Alice_preprocessed.csv"
+    csv_path, summary_path, result = export_compact_records(records, out_csv)
+    assert csv_path == out_csv.resolve()
+    assert summary_path == (tmp_path / "Alice_summary.txt").resolve()
+    assert summary_path.is_file()
+    assert summary_path.read_text(encoding="utf-8").startswith(
+        "==== 微信对话 LLM 紧凑预处理统计摘要 ===="
+    )
+    assert result.summary["rows"] == 6
+    assert result.summary["sessions"] == 1
+    assert result.summary["quote"] == {"exact": 0, "like": 0, "none": 0}
+
+    with out_csv.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.reader(handle))
+    assert rows[0] == ["会话ID", "日期", "时刻", "发送者", "消息内容"]
+    assert len(rows) == 7
+    assert rows[1][0] == "1"
+    assert rows[1][1] == format_timestamp(BASE_TIME + 60)[2].replace("-", "/")
+    assert rows[1][2] == format_timestamp(BASE_TIME + 60)[3]
+    assert rows[1][4] == "hello-1"
+    assert rows[2][2] == "+1min"
+    assert rows[2][4] == "hello-2"
+    assert rows[6][2] == "+1min"
+
+
+def test_wechat_adapter_media_system_and_forward(tmp_path):
+    from im_chatlog.compact import CompactOptions, process_events
+    from im_chatlog.wechat.chat.compact_adapter import (
+        build_events_from_records,
+        export_compact_xlsx,
+    )
+    from im_chatlog.wechat.common.time_utils import DEFAULT_TZ
+
+    base = datetime.datetime(2026, 12, 23, 9, 0, tzinfo=DEFAULT_TZ)
+    forward_content = (
+        "1. [图片] 2026-12-23 09:00:00 Alice:\n"
+        "2. [微信转账] 2026-12-23 09:01:00 我:\n"
+        "3. [文件] 2026-12-23 09:02:00 Bob: report.pdf"
+    )
+    records = [
+        {
+            "datetime": base,
+            "sender_name": "Alice",
+            "type_label": "图片",
+            "content": "<msg><img/></msg>",
+        },
+        {
+            "datetime": base + datetime.timedelta(minutes=1),
+            "sender_name": "Alice",
+            "type_label": "系统通知",
+            "content": "系统提示",
+        },
+        {
+            "datetime": base + datetime.timedelta(minutes=2),
+            "sender_name": "Alice",
+            "type_label": "聊天记录合并转发",
+            "content": forward_content,
+        },
+    ]
+    events = build_events_from_records(records)
+    assert events[0].body == "[图片]"
+    assert events[1].body == "[系统] 系统提示"
+    assert events[1].is_system is True
+    assert events[2].forward is not None
+    assert [child.body for child in events[2].forward.children] == [
+        "[图片]",
+        "[转账]",
+        "[文件] report.pdf",
+    ]
+    result = process_events(events, CompactOptions())
+    assert [row[-1] for row in result.rows] == [
+        "[图片]",
+        "[系统] 系统提示",
+        "[图片]",
+        "[转账]",
+        "[文件] report.pdf",
+    ]
+    assert result.summary["stats"]["fwd_blocks"] == 1
+    assert result.summary["stats"]["fwd_sub"] == 3
+
+    import openpyxl
+
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.append(["时间", "发送人", "类型", "内容"])
+    sheet.append([base.strftime("%Y-%m-%d %H:%M:%S"), "Alice", "文本消息", "来自xlsx"])
+    xlsx_path = tmp_path / "chat.xlsx"
+    workbook.save(xlsx_path)
+
+    csv_path, summary_path, xlsx_result = export_compact_xlsx(
+        xlsx_path,
+        session_minutes=30,
+    )
+    assert csv_path.name == "chat_preprocessed.csv"
+    assert summary_path.name == "chat_summary.txt"
+    assert xlsx_result.rows == [["1", "2026/12/23", "09:00:00", "Alice", "来自xlsx"]]
 
 
 def test_cli_analyze_json_suppresses_progress_output(wechat_live, tmp_path, monkeypatch, capsys):

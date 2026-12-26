@@ -27,8 +27,10 @@ chatlog qqnt rank -n 15
 # 6. 关系动力学指标（条数比、字数比、回复延迟、追发频率等）
 chatlog qqnt analyze -c "1503896033" -o "analysis_reports/data/agent1_metrics.json"
 
-# 7. 导出结构化聊天记录（compact / csv / jsonl）
-chatlog qqnt export -c "张秀峰" --format compact -o "exports/zhangxiufeng.txt"
+# 7. 导出结构化聊天记录（compact 公共紧凑 CSV / plain 旧版文本 / csv / jsonl）
+chatlog qqnt export -c "张秀峰" --format compact -o "exports/zhangxiufeng.csv"
+chatlog qqnt export -c "张秀峰" --format compact --session-gap 30 --json
+chatlog qqnt export -c "张秀峰" --format plain -o "exports/zhangxiufeng.txt"
 
 # 8. 所有子命令均支持 --json
 chatlog qqnt doctor --json

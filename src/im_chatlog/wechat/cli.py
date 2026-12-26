@@ -305,21 +305,23 @@ def handle_export(args: argparse.Namespace) -> None:
     from_file = getattr(args, "from_file", None)
     if from_file:
         try:
-            from im_chatlog.wechat.chat.preprocessor import process_xlsx_to_compact_csv
+            from im_chatlog.wechat.chat.compact_adapter import export_compact_xlsx
         except ImportError:
-            from chat.preprocessor import process_xlsx_to_compact_csv
+            from chat.compact_adapter import export_compact_xlsx
         xlsx_p = Path(from_file)
         if not xlsx_p.exists():
             print(f"[错误] 文件不存在: {xlsx_p}", file=sys.stderr)
             sys.exit(1)
         out_csv = xlsx_p.with_name(xlsx_p.stem + "_preprocessed.csv")
-        out_csv, summary_p, summary = process_xlsx_to_compact_csv(xlsx_p, out_csv, session_minutes=args.session_gap)
+        out_csv, summary_p, compact_result = export_compact_xlsx(
+            xlsx_p, out_csv, session_minutes=args.session_gap
+        )
         if args.json:
             _print_json({
                 "source": str(xlsx_p),
                 "format": "compact",
                 "output_files": [str(out_csv), str(summary_p)],
-                "summary": _safe_export_summary(summary),
+                "summary": _safe_export_summary(compact_result.summary),
             })
             return
         print(f"[预处理完成] 紧凑 CSV 已生成: {out_csv}")
