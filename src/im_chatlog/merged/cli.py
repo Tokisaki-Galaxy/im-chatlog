@@ -41,8 +41,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="截止时间，支持 YYYY-MM-DD 或精确到秒",
     )
     export_p.add_argument(
-        "--format", choices=["csv", "jsonl"], default="csv",
-        help="输出格式: csv(默认) 或 jsonl",
+        "--format", choices=["csv", "jsonl", "compact"], default="csv",
+        help="输出格式: csv(默认)、jsonl 或 compact 紧凑 CSV",
+    )
+    export_p.add_argument(
+        "--session-gap", type=int, default=30,
+        help="compact 格式的会话切分间隔分钟数 (默认 30)",
+    )
+    export_p.add_argument(
+        "--compact-summary", action=argparse.BooleanOptionalAction, default=True,
+        help="compact 格式是否生成摘要文本 (默认生成)",
     )
     export_p.add_argument(
         "-o", "--output", "--output-file", dest="output", default=None,
@@ -66,6 +74,8 @@ def handle_export(args: argparse.Namespace) -> None:
         until=args.until,
         output=args.output,
         fmt=args.format,
+        session_minutes=args.session_gap,
+        include_summary=args.compact_summary,
     )
 
     if args.json:
@@ -80,6 +90,8 @@ def handle_export(args: argparse.Namespace) -> None:
         print(f"时间范围: {window['since'] or '(不限)'} 至 {window['until'] or '(不限)'}")
     print(f"输出格式: {result.output_format}")
     print(f"输出文件: {result.output_file}")
+    if result.summary_file is not None:
+        print(f"摘要文件: {result.summary_file}")
     print("=" * 60)
 
 

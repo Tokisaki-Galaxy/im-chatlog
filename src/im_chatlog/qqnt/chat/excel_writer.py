@@ -2,9 +2,10 @@
 """QQ NT 聊天记录导出器
 
 支持导出为多种结构化格式：
-1. compact (清晰对齐纯文本，适合人类阅读或 LLM 提示词输入)
-2. jsonl (机器解析与归档)
-3. csv (表格化统计分析)
+1. compact (公共紧凑 CSV，含会话分片与相对时间，并生成摘要文本)
+2. plain (保留旧版逐行绝对时间纯文本)
+3. jsonl (机器解析与归档)
+4. csv (表格化统计分析)
 """
 
 import csv
@@ -12,6 +13,9 @@ import json
 from pathlib import Path
 from typing import List
 
+from im_chatlog.compact import CompactOptions, CompactResult, process_events, write_compact
+
+from .compact_adapter import build_qq_events
 from .service import C2CMessage
 
 
@@ -19,8 +23,28 @@ class QQChatExporter:
     """聊天记录导出器"""
 
     @staticmethod
-    def export_compact(messages: List[C2CMessage], output_path: Path) -> Path:
-        """导出为 compact 紧凑文本格式"""
+    def export_compact(
+        messages: List[C2CMessage],
+        output_path: Path,
+        session_minutes: int = 30,
+        include_summary: bool = True,
+    ) -> tuple[Path, Path | None, CompactResult]:
+        """导出为公共紧凑 CSV，并生成会话摘要文本。"""
+        events = build_qq_events(messages)
+        result = process_events(
+            events,
+            CompactOptions(session_minutes=session_minutes, summary_title="QQ 对话"),
+        )
+        csv_path, summary_path = write_compact(
+            result,
+            output_path,
+            include_summary=include_summary,
+        )
+        return csv_path, summary_path, result
+
+    @staticmethod
+    def export_plain(messages: List[C2CMessage], output_path: Path) -> Path:
+        """导出旧版逐行纯文本格式。"""
         output_path = Path(output_path).resolve()
         output_path.parent.mkdir(parents=True, exist_ok=True)
 

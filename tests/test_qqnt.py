@@ -1,16 +1,23 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import csv
+import datetime
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
 from im_chatlog.config import Config
 from im_chatlog.db.layout import QQNT_LAYOUT
+from im_chatlog.qqnt.chat.compact_adapter import compress_qq_content
+from im_chatlog.qqnt.chat.excel_writer import QQChatExporter
 from im_chatlog.qqnt.chat.service import QQChatService
 from im_chatlog.qqnt.common.config import MESSAGE_DB, PROFILE_DB, QQConfigManager
+from im_chatlog.qqnt.common.contact_resolver import QQContactResolver
 from im_chatlog.qqnt.db import QQStore
+from im_chatlog.wechat.common.time_utils import DEFAULT_TZ
 
 from helpers import build_sqlite, encrypt_database
 
@@ -308,6 +315,102 @@ def test_cli_export_json(qq_live, tmp_path, monkeypatch, capsys):
     assert data["count"] == 5
     assert data["output_file"] == str(out_file.resolve())
     assert out_file.is_file()
+
+
+def test_qq_compact_content_compression():
+    assert compress_qq_content("") == ("", "空内容")
+    assert compress_qq_content("[图片]") == ("[图片]", "图片")
+    assert compress_qq_content("[图片: a.jpg]") == ("[图片]", "图片")
+    assert compress_qq_content("[图片]说明") == ("[图片]说明", "图片+文本")
+    assert compress_qq_content("[图片: a.jpg]说明") == ("[图片]说明", "图片+文本")
+    assert compress_qq_content("[表情12]") == ("[表情]", "表情")
+    assert compress_qq_content("[文件: a.txt]") == ("[文件] a.txt", "文件")
+    assert compress_qq_content("[[动画表情]]") == ("[动图]", "动画表情")
+    assert compress_qq_content("[动画表情]说明") == ("[动图] 说明", "动画表情")
+    assert compress_qq_content("普通文本") == ("普通文本", "文本")
+
+
+def test_qq_compact_exporter_and_plain_compatibility(qq_live, tmp_path):
+    store = QQStore.from_config()
+    resolver = QQContactResolver(store)
+    service = QQChatService(store, resolver, my_uin=store.uin)
+    messages = service.get_recent(PEER_UIN, limit=99)
+    assert len(messages) == 5
+
+    csv_path, summary_path, result = QQChatExporter.export_compact(
+        messages,
+        tmp_path / "qq_compact.csv",
+        session_minutes=30,
+    )
+    assert csv_path.name == "qq_compact.csv"
+    assert summary_path is not None
+    assert summary_path.name == "qq_compact_summary.txt"
+    assert summary_path.read_text(encoding="utf-8").startswith(
+        "==== QQ 对话 LLM 紧凑预处理统计摘要 ===="
+    )
+    assert result.summary["rows"] == 5
+    assert result.summary["sessions"] == 1
+    assert result.summary["types"] == {"文本": 4, "系统消息": 1}
+    assert result.summary["platforms"] == {"QQ": 5}
+
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.reader(handle))
+    assert rows[0] == ["会话ID", "日期", "时刻", "发送者", "消息内容"]
+    expected_start = datetime.datetime.fromtimestamp(BASE_TIME + 300, tz=DEFAULT_TZ)
+    assert rows[1][0] == "1"
+    assert rows[1][1] == expected_start.strftime("%Y/%m/%d")
+    assert rows[1][2] == expected_start.strftime("%H:%M:%S")
+    assert rows[1][3:] == ["PeerRemark", "早上好"]
+    assert rows[2][2:] == ["+5min", "我", "起床了"]
+    assert rows[5][3:] == ["系统", "[系统] 对方撤回了一条消息"]
+
+    plain_path = tmp_path / "qq_plain.txt"
+    QQChatExporter.export_plain(messages, plain_path)
+    lines = plain_path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == f"[{messages[0].time_str}] PeerRemark: 早上好"
+    assert lines[1] == f"[{messages[1].time_str}] ME: 起床了"
+    assert lines[4] == f"[{messages[4].time_str}] PeerRemark: 对方撤回了一条消息"
+
+
+def test_cli_export_compact_json(qq_live, tmp_path, monkeypatch, capsys):
+    from im_chatlog.cli import main
+
+    out_file = tmp_path / "qq_compact.csv"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "chatlog", "qqnt", "export", "-c", str(PEER_UIN), "--format", "compact",
+            "--session-gap", "4", "-o", str(out_file), "--json",
+        ],
+    )
+    main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["format"] == "compact"
+    assert data["count"] == 5
+    assert data["output_file"] == str(out_file.resolve())
+    assert data["summary_file"] is not None
+    assert Path(data["summary_file"]).is_file()
+    assert data["summary"]["rows"] == 5
+    assert data["summary"]["sessions"] == 5
+
+    plain_file = tmp_path / "qq_plain.txt"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "chatlog", "qqnt", "export", "-c", str(PEER_UIN), "--format", "plain",
+            "-o", str(plain_file), "--json",
+        ],
+    )
+    main()
+    plain_data = json.loads(capsys.readouterr().out)
+    assert plain_data["format"] == "plain"
+    assert plain_data["output_file"] == str(plain_file.resolve())
+    assert "summary_file" not in plain_data
+    plain_lines = plain_file.read_text(encoding="utf-8").splitlines()
+    assert plain_lines[0].endswith("] PeerRemark: 早上好")
+    assert plain_lines[1].endswith("] ME: 起床了")
 
 
 def test_cli_analyze_json_suppresses_progress_output(qq_live, tmp_path, monkeypatch, capsys):
