@@ -164,7 +164,7 @@ chatlog qqnt qzone --all --limit 100 --json
 
 ## 跨平台合并导出
 
-命令入口为 `chatlog merged`，把同一联系人在 QQ 与微信的私聊按时间线合并导出：
+命令入口为 `chatlog merged`，同时支持 `chatlog merge` 别名，把同一联系人在 QQ 与微信的私聊按时间线合并导出：
 
 ```bash
 chatlog merged export -c "张三" -s "2026-12-23 00:03:32" -u "2026-12-26 00:03:32" -o exports/merged.csv

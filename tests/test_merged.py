@@ -578,3 +578,18 @@ def test_merged_export_compact_session_gap_no_summary_and_validation(
         ])
     assert exc.value.code == 1
     assert "大于 0" in capsys.readouterr().err
+
+
+def test_merge_alias_dispatches_to_merged_cli(merged_live, tmp_path, capsys):
+    from im_chatlog.cli import main
+
+    out_file = tmp_path / "merged_alias.jsonl"
+    main([
+        "merge", "export", "-c", "Alice",
+        "-s", merged_live["since"], "-u", merged_live["until"],
+        "--format", "jsonl", "-o", str(out_file), "--json",
+    ])
+    data = json.loads(capsys.readouterr().out)
+    assert data["format"] == "jsonl"
+    assert data["count"] == 12
+    assert out_file.is_file()
