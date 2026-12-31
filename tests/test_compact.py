@@ -278,9 +278,16 @@ def test_summary_text_platform_section_and_custom_chars_per_token():
     assert "QQ: 1 条 (50.0%)" in result.summary_text
     assert "微信: 1 条 (50.0%)" in result.summary_text
     assert "按 2 字符/Token 折算" in result.summary_text
+    assert result.summary["body_chars"] == 8
+    assert result.summary["table_chars"] > result.summary["body_chars"]
     assert result.summary["token_estimate"]["raw"] == 4
-    assert result.summary["token_estimate"]["out"] == 4
+    assert result.summary["token_estimate"]["body"] == 4
+    assert result.summary["token_estimate"]["table"] == (
+        result.summary["table_chars"] // 2
+    )
     assert result.summary["token_estimate"]["chars_per_token"] == 2
+    assert "完整表格:" in result.summary_text
+    assert "---- 格式约定 ----" in result.summary_text
 
 
 def test_write_compact_files_and_summary_path(tmp_path):
@@ -293,8 +300,10 @@ def test_write_compact_files_and_summary_path(tmp_path):
     assert written_summary.read_text(encoding="utf-8").startswith("==== 对话 LLM")
 
     with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-        rows = list(csv.reader(handle))
+        serialized = handle.read()
+    rows = list(csv.reader(serialized.splitlines()))
     assert rows == [result.header, *result.rows]
+    assert result.summary["table_chars"] == len(serialized)
 
     no_summary = tmp_path / "plain.csv"
     _, summary_path = write_compact(result, no_summary, include_summary=False)
@@ -313,11 +322,17 @@ def test_generate_summary_text_can_be_called_directly():
         "quote": {"exact": 0, "like": 0, "none": 0},
         "stats": {"fwd_blocks": 0, "fwd_sub": 0},
         "raw_chars": 5,
-        "out_chars": 5,
+        "body_chars": 4,
+        "table_chars": 40,
         "range": ["2026-12-23 09:00", "2026-12-23 09:00"],
-        "token_estimate": {"raw": 3, "out": 3, "saved_percent": 0.0, "chars_per_token": 1.6},
+        "token_estimate": {
+            "raw": 3, "body": 2, "table": 25, "chars_per_token": 1.6,
+        },
     }
     text = generate_summary_text(summary, title="QQ 对话")
     assert text.startswith("==== QQ 对话 LLM 紧凑预处理统计摘要 ====")
     assert "---- 平台分布 ----" not in text
-    assert "估算节省 Token: 0.0%" in text
+    assert "原始正文: 5 字符 (~3 Token)" in text
+    assert "紧凑正文: 4 字符 (~2 Token)" in text
+    assert "完整表格: 40 字符 (~25 Token)" in text
+    assert "估算节省 Token" not in text

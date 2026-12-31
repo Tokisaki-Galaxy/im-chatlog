@@ -18,6 +18,11 @@ def generate_summary_text(
     lines.append("")
     if summary.get("range"):
         lines.append(f"时间范围: {summary['range'][0]} ~ {summary['range'][1]}")
+    lines.append("---- 格式约定 ----")
+    lines.append("时刻列: 会话首条为绝对时刻，其余为距上一条消息的 +秒数s。")
+    lines.append("日期列留空时沿用上一行。")
+    if show_platforms:
+        lines.append("平台列留空时沿用上一行。")
     lines.append(f"输出总行数: {summary['rows']} (主对话 + 转发子消息)")
     lines.append(f"切分独立会话数: {summary['sessions']}")
     stats = summary.get("stats", {})
@@ -48,10 +53,11 @@ def generate_summary_text(
     token_estimate = summary.get("token_estimate", {})
     chars_per_token = token_estimate.get("chars_per_token", 1.6)
     raw_tokens = token_estimate.get("raw", 0)
-    out_tokens = token_estimate.get("out", 0)
-    reduction = (1 - out_tokens / raw_tokens) * 100 if raw_tokens else 0
-    lines.append(f"---- Token 压缩预估 (按 {chars_per_token:g} 字符/Token 折算) ----")
-    lines.append(f"原始文本字符: {summary['raw_chars']} (~{raw_tokens} Token)")
-    lines.append(f"紧凑处理字符: {summary['out_chars']} (~{out_tokens} Token)")
-    lines.append(f"估算节省 Token: {reduction:.1f}%")
+    body_tokens = token_estimate.get("body", 0)
+    table_tokens = token_estimate.get("table", 0)
+    lines.append(f"---- 字符与 Token 粗估 (按 {chars_per_token:g} 字符/Token 折算) ----")
+    lines.append(f"原始正文: {summary['raw_chars']} 字符 (~{raw_tokens} Token)")
+    lines.append(f"紧凑正文: {summary.get('body_chars', 0)} 字符 (~{body_tokens} Token)")
+    lines.append(f"完整表格: {summary.get('table_chars', 0)} 字符 (~{table_tokens} Token)")
+    lines.append("说明: 完整表格含表头、时间、平台、发送者与 CSV 分隔符。")
     return "\n".join(lines) + "\n"

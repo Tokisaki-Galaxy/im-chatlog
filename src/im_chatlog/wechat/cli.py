@@ -49,7 +49,8 @@ def _safe_export_summary(summary: dict | None) -> dict | None:
         "rows": summary.get("rows"),
         "sessions": summary.get("sessions"),
         "raw_chars": summary.get("raw_chars"),
-        "out_chars": summary.get("out_chars"),
+        "body_chars": summary.get("body_chars"),
+        "table_chars": summary.get("table_chars"),
         "range": list(summary["range"]) if summary.get("range") else None,
     }
 

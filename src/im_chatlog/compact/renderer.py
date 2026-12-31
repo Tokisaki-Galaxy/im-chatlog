@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import collections
+import csv
 import datetime
+import io
 from typing import Any
 
 from .models import CompactEvent, CompactOptions, CompactResult
@@ -51,7 +53,7 @@ def render_events(
     type_counts: collections.Counter[str] = collections.Counter()
     platform_counts: collections.Counter[str] = collections.Counter()
     raw_chars = 0
-    out_chars = 0
+    body_chars = 0
     all_times: list[datetime.datetime] = []
     forward_blocks = 0
     forward_children = 0
@@ -65,7 +67,7 @@ def render_events(
         sender: str,
         body: str,
     ) -> None:
-        nonlocal last_emitted_platform, out_chars
+        nonlocal last_emitted_platform, body_chars
         columns = [session_id, date_col, time_col]
         if options.include_platform:
             platform_col, last_emitted_platform = _next_platform_column(
@@ -76,7 +78,7 @@ def render_events(
             columns.append(platform_col)
         columns.extend([sender, body])
         rows.append(columns)
-        out_chars += len(body)
+        body_chars += len(body)
         platform_counts[platform] += 1
 
     for event in events:
@@ -166,9 +168,18 @@ def render_events(
                 body=child.body,
             )
 
-    raw_tokens = max(1, int(raw_chars / options.chars_per_token))
-    out_tokens = max(1, int(out_chars / options.chars_per_token))
-    saved_percent = (1 - out_tokens / raw_tokens) * 100 if raw_tokens else 0
+    table_buffer = io.StringIO(newline="")
+    table_writer = csv.writer(table_buffer)
+    table_writer.writerow(header)
+    table_writer.writerows(rows)
+    table_chars = len(table_buffer.getvalue())
+
+    def estimate_tokens(chars: int) -> int:
+        return 0 if chars == 0 else max(1, int(chars / options.chars_per_token))
+
+    raw_tokens = estimate_tokens(raw_chars)
+    body_tokens = estimate_tokens(body_chars)
+    table_tokens = estimate_tokens(table_chars)
 
     stats = {
         "quote_exact": quote_stats.get("quote_exact", 0),
@@ -191,7 +202,8 @@ def render_events(
         },
         "stats": stats,
         "raw_chars": raw_chars,
-        "out_chars": out_chars,
+        "body_chars": body_chars,
+        "table_chars": table_chars,
         "range": (
             [
                 min(all_times).strftime("%Y-%m-%d %H:%M"),
@@ -202,8 +214,8 @@ def render_events(
         ),
         "token_estimate": {
             "raw": raw_tokens,
-            "out": out_tokens,
-            "saved_percent": round(saved_percent, 1),
+            "body": body_tokens,
+            "table": table_tokens,
             "chars_per_token": options.chars_per_token,
         },
     }
