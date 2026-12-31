@@ -580,16 +580,12 @@ def test_merged_export_compact_session_gap_no_summary_and_validation(
     assert "大于 0" in capsys.readouterr().err
 
 
-def test_merge_alias_dispatches_to_merged_cli(merged_live, tmp_path, capsys):
+def test_merge_typo_suggests_merged_target(capsys):
     from im_chatlog.cli import main
 
-    out_file = tmp_path / "merged_alias.jsonl"
-    main([
-        "merge", "export", "-c", "Alice",
-        "-s", merged_live["since"], "-u", merged_live["until"],
-        "--format", "jsonl", "-o", str(out_file), "--json",
-    ])
-    data = json.loads(capsys.readouterr().out)
-    assert data["format"] == "jsonl"
-    assert data["count"] == 12
-    assert out_file.is_file()
+    with pytest.raises(SystemExit) as exc:
+        main(["merge", "--help"])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "未知目标: merge" in err
+    assert "你是不是想用 merged" in err

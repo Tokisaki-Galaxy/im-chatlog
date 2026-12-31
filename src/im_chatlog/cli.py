@@ -6,7 +6,6 @@
     chatlog qqnt <子命令> [参数]
     chatlog opencode <子命令> [参数]
     chatlog merged <子命令> [参数]
-    chatlog merge <子命令> [参数]
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ HELP_TEXT = """usage: chatlog <目标> <子命令> [参数]
   wechat    微信聊天记录与朋友圈
   qqnt      QQ NT 聊天记录
   opencode  OpenCode V2 会话检索
-  merged    合并 QQ 与微信私聊并导出，支持 merge 别名
+  merged    合并 QQ 与微信私聊并导出
 
 示例:
   chatlog wechat recent -c "张三" -n 20 --json
@@ -51,11 +50,14 @@ def main(argv: list[str] | None = None) -> None:
         from .qqnt.cli import main as tool_main
     elif target == "opencode":
         from .opencode.cli import main as tool_main
-    elif target in ("merged", "merge"):
+    elif target == "merged":
         from .merged.cli import main as tool_main
+    elif target == "merge":
+        print("[错误] 未知目标: merge。你是不是想用 merged？", file=sys.stderr)
+        sys.exit(2)
     else:
         print(
-            f"[错误] 未知目标: {target}，可选目标为 wechat、qqnt、opencode、merged，merge 为 merged 别名",
+            f"[错误] 未知目标: {target}，可选目标为 wechat、qqnt、opencode、merged",
             file=sys.stderr,
         )
         sys.exit(2)
