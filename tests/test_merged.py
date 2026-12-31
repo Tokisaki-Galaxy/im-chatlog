@@ -498,8 +498,8 @@ def test_merged_export_compact_platform_collapse_and_summary(
     ]
     assert body_rows[0][2] == format_timestamp(BASE_TIME + 60)[3]
     assert [row[2] for row in body_rows[1:]] == [
-        "+0min", "+0min", "+0min", "+1min", "+1min",
-        "+0min", "+0min", "+1min", "+1min", "+0min", "+0min",
+        "+0s", "+40s", "+50s", "+75s", "+75s", "+50s",
+        "+50s", "+100s", "+100s", "+50s", "+0s",
     ]
     assert [row[4] for row in body_rows] == [
         "我", "Alice", "Alice", "Alice", "系统", "Alice",

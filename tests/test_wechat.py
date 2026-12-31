@@ -419,9 +419,9 @@ def test_wechat_compact_csv_rows_and_summary(wechat_live, tmp_path):
     assert rows[1][1] == format_timestamp(BASE_TIME + 60)[2].replace("-", "/")
     assert rows[1][2] == format_timestamp(BASE_TIME + 60)[3]
     assert rows[1][4] == "hello-1"
-    assert rows[2][2] == "+1min"
+    assert rows[2][2] == "+60s"
     assert rows[2][4] == "hello-2"
-    assert rows[6][2] == "+1min"
+    assert rows[6][2] == "+60s"
 
 
 def test_wechat_adapter_media_system_and_forward(tmp_path):

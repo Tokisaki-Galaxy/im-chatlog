@@ -114,7 +114,7 @@ chatlog wechat voice -c "张三" -o out/voices    # 语音 SILK 转 wav
 
 所有子命令支持 `--json`，此时标准输出只包含结构化结果，进度与警告写入标准错误。
 
-`chatlog wechat export --format compact` 输出 UTF-8-SIG 五列紧凑 CSV（会话ID、日期、时刻、发送者、消息内容），并生成同名 `_summary.txt` 摘要。会话按 `--session-gap`（默认 30 分钟）切分，段内首条写绝对时间，其余写相对分钟。
+`chatlog wechat export --format compact` 输出 UTF-8-SIG 五列紧凑 CSV（会话ID、日期、时刻、发送者、消息内容），并生成同名 `_summary.txt` 摘要。会话按 `--session-gap`（默认 30 分钟）切分，段内首条写绝对时间，其余写相对上一条消息的秒数，例如 `+12s`。
 
 `chatlog wechat sns` 默认生成离线 HTML。传入 `--json` 时输出机器可读动态列表，不生成 HTML。字段包含作者、正文、媒体、点赞与评论，配合 `--download-media` 会补充媒体本地路径。
 
@@ -131,7 +131,7 @@ chatlog qqnt export -c "李四" --format compact   # 公共紧凑 CSV 与摘要
 chatlog qqnt export -c "李四" --format plain     # 旧版逐行绝对时间文本
 ```
 
-`export --format` 支持 `compact`（默认）、`plain`、`csv`、`jsonl`。`compact` 与微信共用 `im_chatlog.compact` 处理层，输出五列紧凑 CSV 和 `_summary.txt` 摘要，可用 `--session-gap` 调整会话切分间隔；`plain` 保留旧版 `.txt` 输出。所有子命令支持 `--json`，标准输出只包含结构化结果。
+`export --format` 支持 `compact`（默认）、`plain`、`csv`、`jsonl`。`compact` 与微信共用 `im_chatlog.compact` 处理层，输出五列紧凑 CSV 和 `_summary.txt` 摘要，会话首条写绝对时间，其余写相对秒数，可用 `--session-gap` 调整会话切分间隔；`plain` 保留旧版 `.txt` 输出。所有子命令支持 `--json`，标准输出只包含结构化结果。
 
 ### QQ 空间只读导出
 
@@ -176,7 +176,7 @@ chatlog merged export -c "张三" --format compact -o exports/merged_compact.csv
 - `-c/--contact` 同时用于 QQ 与微信；`--qq` 与 `--wechat` 分别覆盖对应平台，只指定一侧时仅导出该平台。
 - 时间参数沿用 `wechat` 的别名与格式：`-s/--since/--start`、`-u/-e/--until/--end`，日期可只写到天，也可精确到秒；范围闭区间。
 - `--format` 支持 `csv`（默认，UTF-8 BOM，列：序号、时间、平台、发送者、是否本人、消息类型、消息内容）、`jsonl` 与 `compact`。
-- `compact` 输出 UTF-8-SIG 六列紧凑 CSV（会话ID、日期、时刻、平台、发送者、消息内容），跨平台统一按时间间隔切分会话，连续同一平台时平台列留空；同一平台切换或新会话首行重新写出平台。默认同时生成 `_summary.txt` 摘要，可用 `--no-compact-summary` 关闭，`--session-gap` 调整切分间隔。
+- `compact` 输出 UTF-8-SIG 六列紧凑 CSV（会话ID、日期、时刻、平台、发送者、消息内容），跨平台统一按时间间隔切分会话。会话首条写绝对时刻，其余写距上一条消息的 `+秒数s` 相对时间；连续同一平台时平台列留空，同一平台切换或新会话首行重新写出平台。默认同时生成 `_summary.txt` 摘要，可用 `--no-compact-summary` 关闭，`--session-gap` 调整切分间隔。
 - `--json` 输出导出摘要，包含联系信息、时间范围、各平台条数和输出路径；`compact` 额外包含 `summary_file` 与 `summary` 对象。文件内容仍写入 `-o` 指定文件。
 - `-d/--db-dir/--wechat-db-dir` 可覆盖微信在线库目录；QQ 沿用配置中的账号与密钥。
 - 微信图片、表情等媒体消息统一为 `[图片]`、`[表情]` 等占位，QQ 在紧凑输出中同样压缩媒体占位；系统消息标记为“系统”。

@@ -11,7 +11,7 @@ from .models import CompactEvent, CompactOptions, CompactResult
 from .sessions import (
     format_clock,
     format_date,
-    format_relative_minutes,
+    format_relative_time,
     is_new_session,
 )
 from .summary import generate_summary_text
@@ -104,7 +104,7 @@ def render_events(
             if current_session_rows == 0:
                 time_col = format_clock(ts)
             else:
-                time_col = format_relative_minutes(last_main_ts, ts)
+                time_col = format_relative_time(last_main_ts, ts)
 
             current_session_rows += 1
             last_main_ts = ts
@@ -153,7 +153,7 @@ def render_events(
             if last_sub_ts is None:
                 time_col = format_clock(effective_ts)
             else:
-                time_col = format_relative_minutes(last_sub_ts, effective_ts)
+                time_col = format_relative_time(last_sub_ts, effective_ts)
 
             current_session_rows += 1
             last_sub_ts = effective_ts

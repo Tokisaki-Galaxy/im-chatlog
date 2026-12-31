@@ -361,7 +361,7 @@ def test_qq_compact_exporter_and_plain_compatibility(qq_live, tmp_path):
     assert rows[1][1] == expected_start.strftime("%Y/%m/%d")
     assert rows[1][2] == expected_start.strftime("%H:%M:%S")
     assert rows[1][3:] == ["PeerRemark", "早上好"]
-    assert rows[2][2:] == ["+5min", "我", "起床了"]
+    assert rows[2][2:] == ["+300s", "我", "起床了"]
     assert rows[5][3:] == ["系统", "[系统] 对方撤回了一条消息"]
 
     plain_path = tmp_path / "qq_plain.txt"

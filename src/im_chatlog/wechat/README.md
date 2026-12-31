@@ -37,7 +37,7 @@ chatlog wechat sns -c "王韵怡" --download-media
 chatlog wechat sns -c "王韵怡" --json
 ```
 
-`--format compact` 输出五列紧凑 CSV 和 `_summary.txt` 摘要，会话切分、相对时间与压缩规则由 `im_chatlog.compact` 公共层提供。
+`--format compact` 输出五列紧凑 CSV 和 `_summary.txt` 摘要，会话首条写绝对时间，其余写相对上一条消息的 `+秒数s`。
 
 所有子命令均支持 `--json`。JSON 模式标准输出只包含结构化结果，进度和警告走标准错误。
 

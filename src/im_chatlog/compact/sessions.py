@@ -25,12 +25,12 @@ def format_clock(ts: datetime.datetime) -> str:
     return ts.strftime("%H:%M:%S")
 
 
-def format_relative_minutes(
+def format_relative_time(
     previous: datetime.datetime | None,
     current: datetime.datetime,
 ) -> str:
-    """相对上一条消息的整数分钟差，向下取整且不为负。"""
+    """相对上一条消息的整数秒差，向下取整且不为负。"""
     if previous is None:
         return format_clock(current)
-    delta_minutes = max(0, int((current - previous).total_seconds() // 60))
-    return f"+{delta_minutes}min"
+    delta_seconds = max(0, int((current - previous).total_seconds()))
+    return f"+{delta_seconds}s"

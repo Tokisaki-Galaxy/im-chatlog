@@ -47,11 +47,25 @@ def test_session_split_boundary_relative_time_and_date_reset():
     result = process_events(events)
     assert result.rows == [
         ["1", "2026/12/23", "09:00:00", "Alice", "a"],
-        ["1", "", "+30min", "Alice", "boundary"],
+        ["1", "", "+1800s", "Alice", "boundary"],
         ["2", "2026/12/23", "10:00:01", "Alice", "new"],
     ]
     assert result.summary["sessions"] == 2
     assert result.summary["main_senders"] == {"Alice": 3}
+
+
+def test_relative_time_uses_second_precision():
+    events = [
+        event(ts(9, 0, 0), "Alice", "a"),
+        event(ts(9, 0, 0), "Alice", "same second"),
+        event(ts(9, 0, 7), "Alice", "seven seconds"),
+        event(ts(9, 1, 5), "Alice", "fifty eight seconds"),
+        event(ts(9, 2, 10), "Alice", "sixty five seconds"),
+    ]
+    result = process_events(events)
+    assert [row[2] for row in result.rows] == [
+        "09:00:00", "+0s", "+7s", "+58s", "+65s",
+    ]
 
 
 def test_cross_day_date_column_changes_within_session():
@@ -61,7 +75,7 @@ def test_cross_day_date_column_changes_within_session():
     ]
     result = process_events(events)
     assert result.rows[0][:3] == ["1", "2026/12/23", "23:50:00"]
-    assert result.rows[1][:3] == ["1", "2026/12/24", "+20min"]
+    assert result.rows[1][:3] == ["1", "2026/12/24", "+1200s"]
 
 
 def test_stable_sort_and_timezone_aware_validation():
@@ -197,9 +211,9 @@ def test_forward_children_ids_and_timestamp_fallback():
     result = process_events(events)
     assert [row[0] for row in result.rows] == ["1.1", "1.1", "1.2", "1"]
     assert result.rows[0] == ["1.1", "2026/12/23", "09:00:00", "Alice", "part1"]
-    assert result.rows[1][2] == "+0min"
-    assert result.rows[2][2] == "+34min"
-    assert result.rows[3] == ["1", "2026/12/23", "+20min", "Alice", "main"]
+    assert result.rows[1][2] == "+5s"
+    assert result.rows[2][2] == "+2095s"
+    assert result.rows[3] == ["1", "2026/12/23", "+1200s", "Alice", "main"]
     assert result.summary["stats"]["fwd_blocks"] == 1
     assert result.summary["stats"]["fwd_sub"] == 3
     assert result.summary["sub_senders"] == {"Alice": 2, "Bob": 1}
